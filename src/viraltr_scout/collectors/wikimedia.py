@@ -7,6 +7,10 @@ from ..utils import clean_text, parse_datetime
 
 
 API_URL = "https://commons.wikimedia.org/w/api.php"
+WIKIMEDIA_USER_AGENT = (
+    "ViralTRScoutBot/0.1 "
+    "(https://github.com/ozgurozbakir/viraltr-scout)"
+)
 
 
 class WikimediaCollector:
@@ -19,12 +23,16 @@ class WikimediaCollector:
             params={
                 "action": "query",
                 "format": "json",
+                "formatversion": 2,
                 "list": "allimages",
                 "aisort": "timestamp",
                 "aidir": "older",
-                "ailimit": min(limit, 100),
+                "ailimit": min(limit, 40),
                 "aiprop": "timestamp|url|mime|mediatype|extmetadata|user",
-                "origin": "*",
+            },
+            headers={
+                "User-Agent": WIKIMEDIA_USER_AGENT,
+                "Api-User-Agent": WIKIMEDIA_USER_AGENT,
             },
         )
         response.raise_for_status()
