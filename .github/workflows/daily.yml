@@ -1,6 +1,6 @@
 name: Daily Scout
 
-# one-time smoke trigger; remove after verification
+# one-time smoke trigger #3; remove after verification
 on:
   push:
     branches: ["main"]
