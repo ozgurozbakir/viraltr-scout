@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import html
+
+import httpx
+
+from ..models import VideoCandidate
+
+
+class TelegramNotifier:
+    def __init__(self, client: httpx.AsyncClient, token: str, chat_id: str):
+        self.client = client
+        self.token = token
+        self.chat_id = chat_id
+
+    async def send_candidate(self, candidate: VideoCandidate, rank: int) -> None:
+        text = format_candidate(candidate, rank)
+        response = await self.client.post(
+            f"https://api.telegram.org/bot{self.token}/sendMessage",
+            json={
+                "chat_id": self.chat_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": False,
+                "reply_markup": {
+                    "inline_keyboard": [
+                        [
+                            {
+                                "text": "Kaynağı aç",
+                                "url": candidate.source_url,
+                            }
+                        ]
+                    ]
+                },
+            },
+        )
+        response.raise_for_status()
+
+
+def format_candidate(candidate: VideoCandidate, rank: int) -> str:
+    title = html.escape(candidate.title)
+    author = html.escape(candidate.author or "Bilinmiyor")
+    license_name = html.escape(candidate.license_name or "Bilinmiyor")
+    views = candidate.views_all_time or 0
+    final = candidate.final_score or 0.0
+    gap = candidate.turkey_gap_score or 0.0
+
+    return (
+        f"🔥 <b>ViralTR Scout — #{rank}</b>\n\n"
+        f"<b>{title}</b>\n"
+        f"Kaynak: {candidate.source.value}\n"
+        f"Üretici/Yükleyen: {author}\n"
+        f"Lisans: {license_name}\n"
+        f"İzlenme: {views:,}\n\n"
+        f"<b>Final skor:</b> {final:.1f}/100\n"
+        f"Virallik: {candidate.virality_score:.1f}\n"
+        f"Türkiye boşluğu: {gap:.1f}\n"
+        f"Dönüştürülebilirlik: {candidate.transformability_score:.1f}\n"
+        f"Kaynak güveni: {candidate.source_confidence_score:.1f}\n\n"
+        f"TR sonuç sayısı: {candidate.youtube_turkish_results or 0}\n"
+        f"En büyük TR rakip izlenmesi: {candidate.youtube_max_turkish_views or 0:,}"
+    )

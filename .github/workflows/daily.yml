@@ -1,0 +1,40 @@
+name: Daily Scout
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 7 * * *"
+      timezone: "Europe/Istanbul"
+
+permissions:
+  contents: read
+
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Restore scout database
+        uses: actions/cache@v4
+        with:
+          path: data/viraltr.sqlite3
+          key: viraltr-db-${{ github.run_id }}
+          restore-keys: |
+            viraltr-db-
+
+      - name: Install
+        run: python -m pip install -e .
+
+      - name: Run ViralTR Scout
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VIRALTR_DB_PATH: data/viraltr.sqlite3
+        run: viraltr-scout
