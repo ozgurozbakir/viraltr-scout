@@ -5,6 +5,7 @@ import html
 import httpx
 
 from ..models import VideoCandidate
+from ..trends.base import TrendSignal
 
 
 class TelegramNotifier:
@@ -28,6 +29,9 @@ class TelegramNotifier:
         asset_pass_or_review: int,
         top_score: float | None,
         watchlist: list[VideoCandidate],
+        trend_counts: dict[str, int],
+        trend_failures: list[str],
+        top_trends: list[TrendSignal],
     ) -> None:
         top_text = f"{top_score:.1f}/100" if top_score is not None else "—"
         quota_text = "⚠️ kota/rate sınırı görüldü" if quota_exhausted else "normal"
@@ -41,8 +45,21 @@ class TelegramNotifier:
             f"YouTube kota durumu: {quota_text}\n"
             f"72+ finalist: {finalists}\n"
             f"Asset PASS/REVIEW: {asset_pass_or_review}\n"
-            f"En yüksek final skor: {top_text}"
+            f"En yüksek final skor: {top_text}\n"
+            f"Çin trend sinyali: {sum(trend_counts.values())}"
         )
+
+        if trend_counts:
+            source_text = ", ".join(
+                f"{html.escape(source)} {count}"
+                for source, count in sorted(trend_counts.items())
+            )
+            text += f"\nTrend kaynakları: {source_text}"
+
+        if trend_failures:
+            text += "\nTrend erişim sorunu: " + ", ".join(
+                html.escape(source) for source in trend_failures
+            )
 
         if watchlist:
             text += "\n\n<b>İzleme listesi (finalist değil)</b>"
@@ -50,6 +67,15 @@ class TelegramNotifier:
                 title = html.escape(candidate.title[:90])
                 score = candidate.final_score or 0.0
                 text += f"\n{index}. {title} — {score:.1f}"
+
+        if top_trends:
+            text += "\n\n<b>Çin trend radarında</b>"
+            for index, signal in enumerate(top_trends[:5], 1):
+                title = html.escape(signal.title[:80])
+                source = html.escape(signal.source.value)
+                route = html.escape(signal.route.value)
+                velocity = signal.velocity_score or 0.0
+                text += f"\n{index}. [{source}] {title} — {velocity:.0f} — {route}"
 
         await self._send(text)
 
