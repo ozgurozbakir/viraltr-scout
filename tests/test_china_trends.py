@@ -6,6 +6,7 @@ from viraltr_scout.trends.collectors.bilibili import (
 from viraltr_scout.trends.collectors.douyin import parse_douyin_hot
 from viraltr_scout.trends.collectors.kuaishou import (
     parse_dailyhot_kuaishou,
+    parse_kuaishou_graphql,
     parse_kuaishou_home,
 )
 
@@ -64,6 +65,27 @@ def test_douyin_hot_is_topic_only():
     signals = parse_douyin_hot(payload)
     assert signals[0].external_id == "123"
     assert signals[0].route == ReuseRoute.TOPIC_ONLY
+
+
+def test_kuaishou_graphql_parses():
+    payload = {
+        "data": {
+            "visionHotRank": {
+                "items": [
+                    {
+                        "id": "hot-1",
+                        "name": "快手热门",
+                        "hotValue": "12.3万",
+                        "photoIds": ["photo123"],
+                    }
+                ]
+            }
+        }
+    }
+    signals = parse_kuaishou_graphql(payload)
+    assert signals[0].external_id == "photo123"
+    assert signals[0].metadata["hot_value"] == 123000
+    assert signals[0].metadata["provenance"] == "kuaishou_graphql"
 
 
 def test_kuaishou_apollo_state_parses():
