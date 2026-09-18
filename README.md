@@ -3,26 +3,36 @@
 ViralTR Scout discovers openly licensed video opportunities and estimates whether
 the topic is still under-served on Turkish YouTube.
 
-## v0.2 scope
+## v0.3 scope
 
-The system keeps three lanes separate:
+Three lanes stay separate:
 
-- **Licensed Discovery:** PeerTube viral candidates can enter the automatic
-  CC0/CC BY pipeline.
-- **Asset Library:** Internet Archive and Wikimedia Commons items are reusable
-  footage/topic candidates, not directly comparable viral platforms.
-- **Trend Intelligence:** China-first sources such as Douyin, Kuaishou and
-  Bilibili are modeled as trend signals. Copyrighted viral clips are not treated
-  as reusable footage unless licensing/permission supports that use.
+- **Licensed Discovery:** PeerTube candidates may enter the automatic CC0/CC BY
+  pipeline.
+- **Asset Library:** Internet Archive and Wikimedia Commons provide reusable
+  footage/topic candidates.
+- **Trend Intelligence:** Bilibili, Douyin and Kuaishou are now live trend-signal
+  collectors. Their content is not automatically reusable production footage.
 
-v0.2 adds:
+v0.3 adds:
 
-- quota-bounded semantic Turkish YouTube query generation
-- automatic stop on YouTube quota/rate exhaustion instead of wasting requests
-- cross-source topic deduplication
-- persisted source-license evidence snapshots
-- Telegram run health + below-threshold watchlist
-- Trend Intelligence routing contracts: licensed B / permission C / topic-only
+- live Bilibili popular-video signals
+- live Douyin hot-search signals
+- live Kuaishou hot-rank extraction when the public web response exposes it
+- persistent trend-signal history in SQLite
+- China trend counts, source failures and top signals in Telegram
+- source-by-source graceful degradation so one blocked Chinese platform does not
+  stop the daily scout
+
+## Trend reuse policy
+
+China trend signals are routed conservatively:
+
+- **licensed_b** — only explicit CC0/CC BY evidence
+- **permission_c** — identifiable creator, permission/licensing required
+- **topic_only** — use the trend/topic as research input; do not reuse the clip
+
+A Bilibili item marked no-reprint is forced to **topic_only**.
 
 ## Safety gates
 
@@ -53,14 +63,12 @@ The rights gate is triage, not legal advice or a legal guarantee.
 - Freshness: 10%
 - Source confidence: 10%
 
-The finalist threshold remains **72/100**. The Telegram watchlist may show the
-best below-threshold items for visibility, but it does not promote them to
-finalists.
+The finalist threshold remains **72/100**.
 
 ## YouTube originality rule
 
-The source is input, not the finished product. The intended production workflow
-is new Turkish research/script + narration + meaningful editing/context. A
+The source is input, not the finished product. The production workflow is new
+Turkish research/script + narration + meaningful editing/context. A
 dub/subtitle-only repost is not the target.
 
 ## Setup
@@ -73,28 +81,28 @@ pytest
 viraltr-scout --dry-run --skip-youtube
 ```
 
-Repository secrets used by the scheduled workflow:
+Repository secrets:
 
 - `YOUTUBE_API_KEY`
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
 
-Optional environment variables are documented in `.env.example`.
+No extra China-platform API key is required for the initial public-signal
+collectors. Optional tuning is documented in `.env.example`.
 
 ## Automation
 
-`.github/workflows/daily.yml` runs at **07:17 Europe/Istanbul** and can also be
-started manually with `workflow_dispatch`.
-
-The workflow restores the previous SQLite database, runs collectors and gates,
-checks the highest-priority viral candidates against Turkish YouTube and sends a
-health summary plus qualified finalists to Telegram.
+`.github/workflows/daily.yml` runs at **07:17 Europe/Istanbul** and supports
+manual `workflow_dispatch`.
 
 ## Current collectors
 
 - PeerTube — viral lane
 - Internet Archive — asset lane
 - Wikimedia Commons — asset lane
+- Bilibili — live trend lane
+- Douyin — live trend lane
+- Kuaishou — best-effort live trend lane
 
-See `docs/DECISIONS.md` for decision rules and `docs/ROADMAP.md` for the next
-steps: Telegram feedback, Vimeo and live China trend collectors.
+Chinese platforms may apply anti-bot/geographic controls. A blocked collector is
+reported in Telegram and does not stop the remaining pipeline.
