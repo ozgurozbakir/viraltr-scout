@@ -20,7 +20,7 @@ from .youtube.competition import YouTubeCompetitionChecker
 
 async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, int]:
     timeout = httpx.Timeout(30.0, connect=15.0)
-    headers = {"User-Agent": "ViralTR-Scout/0.1 (+github.com/ozgurozbakir/viraltr-scout)"}
+    headers = {"User-Agent": "ViralTRScoutBot/0.1 (https://github.com/ozgurozbakir/viraltr-scout)"}
 
     async with httpx.AsyncClient(
         timeout=timeout,
@@ -72,47 +72,73 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, in
                     calculate_final_score(candidate)
                     store.upsert(candidate)
 
-            finalists = [
+            analyzed = [
                 candidate
                 for candidate in youtube_queue
                 if candidate.final_score is not None
-                and candidate.final_score >= settings.queue_threshold
             ]
-            finalists.sort(key=lambda item: item.final_score or 0.0, reverse=True)
-            finalists = finalists[: settings.notify_top_n]
+            analyzed.sort(key=lambda item: item.final_score or 0.0, reverse=True)
 
-            if finalists:
-                if (
-                    settings.telegram_bot_token
-                    and settings.telegram_chat_id
-                    and not settings.dry_run
-                ):
-                    notifier = TelegramNotifier(
-                        client,
-                        settings.telegram_bot_token,
-                        settings.telegram_chat_id,
-                    )
-                    for rank, candidate in enumerate(finalists, 1):
-                        await notifier.send_candidate(candidate, rank)
-                else:
-                    for rank, candidate in enumerate(finalists, 1):
-                        print(format_candidate(candidate, rank))
+            finalists = [
+                candidate
+                for candidate in analyzed
+                if (candidate.final_score or 0.0) >= settings.queue_threshold
+            ][: settings.notify_top_n]
+
+            asset_pass_or_review = sum(
+                1
+                for item in candidates
+                if item.track == Track.ASSET
+                and item.license_decision in (GateDecision.PASS, GateDecision.REVIEW)
+            )
+            top_score = analyzed[0].final_score if analyzed else None
 
             summary = {
                 "collected": len(candidates),
                 "viral_pass": len(viral),
-                "youtube_analyzed": sum(
-                    1 for item in youtube_queue if item.turkey_gap_score is not None
-                ),
+                "youtube_analyzed": len(analyzed),
                 "finalists": len(finalists),
-                "asset_pass_or_review": sum(
-                    1
-                    for item in candidates
-                    if item.track == Track.ASSET
-                    and item.license_decision in (GateDecision.PASS, GateDecision.REVIEW)
-                ),
+                "asset_pass_or_review": asset_pass_or_review,
                 "database_total": store.count(),
             }
+
+            if (
+                settings.telegram_bot_token
+                and settings.telegram_chat_id
+                and not settings.dry_run
+            ):
+                notifier = TelegramNotifier(
+                    client,
+                    settings.telegram_bot_token,
+                    settings.telegram_chat_id,
+                )
+                await notifier.send_summary(
+                    collected=summary["collected"],
+                    viral_pass=summary["viral_pass"],
+                    youtube_analyzed=summary["youtube_analyzed"],
+                    finalists=summary["finalists"],
+                    asset_pass_or_review=summary["asset_pass_or_review"],
+                    top_score=top_score,
+                )
+                for rank, candidate in enumerate(finalists, 1):
+                    await notifier.send_candidate(candidate, rank)
+            else:
+                if top_score is not None:
+                    print(f"[top-score] {top_score:.2f}")
+                for rank, candidate in enumerate(finalists, 1):
+                    print(format_candidate(candidate, rank))
+
+            if analyzed:
+                preview = [
+                    {
+                        "title": item.title[:80],
+                        "score": item.final_score,
+                        "gap": item.turkey_gap_score,
+                    }
+                    for item in analyzed[:5]
+                ]
+                print("[top-5]", preview)
+
             print("[summary]", summary)
             return summary
         finally:
