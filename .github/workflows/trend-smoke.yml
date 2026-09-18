@@ -1,6 +1,6 @@
 name: China Trend Smoke
 
-# rerun after public fallback support
+# rerun after Kuaishou GraphQL support
 on:
   push:
     branches: ["v0.3-china-trends"]
