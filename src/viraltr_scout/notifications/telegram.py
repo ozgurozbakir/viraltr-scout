@@ -22,20 +22,35 @@ class TelegramNotifier:
         collected: int,
         viral_pass: int,
         youtube_analyzed: int,
+        youtube_search_calls: int,
+        quota_exhausted: bool,
         finalists: int,
         asset_pass_or_review: int,
         top_score: float | None,
+        watchlist: list[VideoCandidate],
     ) -> None:
         top_text = f"{top_score:.1f}/100" if top_score is not None else "—"
+        quota_text = "⚠️ kota/rate sınırı görüldü" if quota_exhausted else "normal"
+
         text = (
             "✅ <b>ViralTR Scout tamamlandı</b>\n\n"
             f"Toplanan aday: {collected}\n"
             f"Viral lisans+hak PASS: {viral_pass}\n"
             f"YouTube TR analiz edilen: {youtube_analyzed}\n"
+            f"YouTube search çağrısı: {youtube_search_calls}\n"
+            f"YouTube kota durumu: {quota_text}\n"
             f"72+ finalist: {finalists}\n"
             f"Asset PASS/REVIEW: {asset_pass_or_review}\n"
             f"En yüksek final skor: {top_text}"
         )
+
+        if watchlist:
+            text += "\n\n<b>İzleme listesi (finalist değil)</b>"
+            for index, candidate in enumerate(watchlist[:3], 1):
+                title = html.escape(candidate.title[:90])
+                score = candidate.final_score or 0.0
+                text += f"\n{index}. {title} — {score:.1f}"
+
         await self._send(text)
 
     async def _send(self, text: str, *, source_url: str | None = None) -> None:
