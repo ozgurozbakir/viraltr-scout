@@ -3,18 +3,26 @@
 ViralTR Scout discovers openly licensed video opportunities and estimates whether
 the topic is still under-served on Turkish YouTube.
 
-## v0.1 scope
+## v0.2 scope
 
-The first release deliberately separates three jobs:
+The system keeps three lanes separate:
 
-- **Licensed Discovery:** PeerTube candidates that may enter the automatic
+- **Licensed Discovery:** PeerTube viral candidates can enter the automatic
   CC0/CC BY pipeline.
-- **Asset Library:** Internet Archive and Wikimedia Commons items stored as
-  reusable-footage/topic candidates rather than compared directly with social
-  virality.
-- **Trend Intelligence:** planned for China-first sources such as Douyin,
-  Kuaishou and Bilibili. Copyrighted viral clips are trend signals unless a
-  usable license or permission is obtained.
+- **Asset Library:** Internet Archive and Wikimedia Commons items are reusable
+  footage/topic candidates, not directly comparable viral platforms.
+- **Trend Intelligence:** China-first sources such as Douyin, Kuaishou and
+  Bilibili are modeled as trend signals. Copyrighted viral clips are not treated
+  as reusable footage unless licensing/permission supports that use.
+
+v0.2 adds:
+
+- quota-bounded semantic Turkish YouTube query generation
+- automatic stop on YouTube quota/rate exhaustion instead of wasting requests
+- cross-source topic deduplication
+- persisted source-license evidence snapshots
+- Telegram run health + below-threshold watchlist
+- Trend Intelligence routing contracts: licensed B / permission C / topic-only
 
 ## Safety gates
 
@@ -45,8 +53,9 @@ The rights gate is triage, not legal advice or a legal guarantee.
 - Freshness: 10%
 - Source confidence: 10%
 
-Candidates scoring **72+** can enter the shortlist; Telegram receives only the
-daily top 3.
+The finalist threshold remains **72/100**. The Telegram watchlist may show the
+best below-threshold items for visibility, but it does not promote them to
+finalists.
 
 ## YouTube originality rule
 
@@ -74,12 +83,12 @@ Optional environment variables are documented in `.env.example`.
 
 ## Automation
 
-`.github/workflows/daily.yml` is configured for **07:17 Europe/Istanbul** and
-can also be started manually with `workflow_dispatch`.
+`.github/workflows/daily.yml` runs at **07:17 Europe/Istanbul** and can also be
+started manually with `workflow_dispatch`.
 
-The workflow restores the previous SQLite database through GitHub Actions cache,
-runs the collectors, performs gates/scoring, checks the top viral candidates
-against YouTube TR, and sends the top finalists to Telegram.
+The workflow restores the previous SQLite database, runs collectors and gates,
+checks the highest-priority viral candidates against Turkish YouTube and sends a
+health summary plus qualified finalists to Telegram.
 
 ## Current collectors
 
@@ -87,5 +96,5 @@ against YouTube TR, and sends the top finalists to Telegram.
 - Internet Archive — asset lane
 - Wikimedia Commons — asset lane
 
-See `docs/DECISIONS.md` for the decision rules and `docs/ROADMAP.md` for
-Vimeo, Telegram feedback and China trend intelligence.
+See `docs/DECISIONS.md` for decision rules and `docs/ROADMAP.md` for the next
+steps: Telegram feedback, Vimeo and live China trend collectors.
