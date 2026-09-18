@@ -1,7 +1,13 @@
 from viraltr_scout.trends.base import ReuseRoute
-from viraltr_scout.trends.collectors.bilibili import parse_bilibili_popular
+from viraltr_scout.trends.collectors.bilibili import (
+    parse_bilibili_popular,
+    parse_dailyhot_bilibili,
+)
 from viraltr_scout.trends.collectors.douyin import parse_douyin_hot
-from viraltr_scout.trends.collectors.kuaishou import parse_kuaishou_home
+from viraltr_scout.trends.collectors.kuaishou import (
+    parse_dailyhot_kuaishou,
+    parse_kuaishou_home,
+)
 
 
 def test_bilibili_no_reprint_is_topic_only():
@@ -22,6 +28,24 @@ def test_bilibili_no_reprint_is_topic_only():
     signals = parse_bilibili_popular(payload)
     assert signals[0].route == ReuseRoute.TOPIC_ONLY
     assert signals[0].views == 123456
+
+
+def test_bilibili_dailyhot_fallback_is_topic_only():
+    signals = parse_dailyhot_bilibili(
+        {
+            "data": [
+                {
+                    "id": "BVx",
+                    "title": "热门",
+                    "hot": 999,
+                    "url": "https://b23.tv/BVx",
+                }
+            ]
+        }
+    )
+    assert signals[0].external_id == "BVx"
+    assert signals[0].route == ReuseRoute.TOPIC_ONLY
+    assert signals[0].metadata["provenance"] == "dailyhot_public_fallback"
 
 
 def test_douyin_hot_is_topic_only():
@@ -58,4 +82,22 @@ def test_kuaishou_apollo_state_parses():
     html = f"<script>window.__APOLLO_STATE__={json.dumps(state)};(function(){{}})</script>"
     signals = parse_kuaishou_home(html)
     assert signals[0].external_id == "abc123"
+    assert signals[0].metadata["hot_value"] == 123000
+
+
+def test_kuaishou_dailyhot_fallback_parses():
+    signals = parse_dailyhot_kuaishou(
+        {
+            "data": [
+                {
+                    "id": "ks1",
+                    "title": "快手热榜",
+                    "hot": 123000,
+                    "url": "https://www.kuaishou.com/short-video/ks1",
+                }
+            ]
+        }
+    )
+    assert signals[0].external_id == "ks1"
+    assert signals[0].route == ReuseRoute.TOPIC_ONLY
     assert signals[0].metadata["hot_value"] == 123000
