@@ -21,6 +21,7 @@ class Settings:
     telegram_chat_id: str | None
     db_path: str
     collector_limit: int
+    trend_limit: int
     youtube_top_n: int
     notify_top_n: int
     queue_threshold: float
@@ -43,6 +44,7 @@ class Settings:
             telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID"),
             db_path=os.getenv("VIRALTR_DB_PATH", "data/viraltr.sqlite3"),
             collector_limit=_int_env("VIRALTR_COLLECTOR_LIMIT", 80),
+            trend_limit=_int_env("VIRALTR_TREND_LIMIT", 20),
             youtube_top_n=_int_env("VIRALTR_YOUTUBE_TOP_N", 25),
             notify_top_n=_int_env("VIRALTR_NOTIFY_TOP_N", 3),
             queue_threshold=_float_env("VIRALTR_QUEUE_THRESHOLD", 72.0),

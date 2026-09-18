@@ -9,9 +9,10 @@ from enum import Enum
 from typing import Any
 
 from ..models import VideoCandidate
+from ..trends.base import TrendSignal
 
 
-_SCHEMA = """
+_CANDIDATE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS candidates (
     source TEXT NOT NULL,
     external_id TEXT NOT NULL,
@@ -34,13 +35,31 @@ CREATE TABLE IF NOT EXISTS candidates (
 );
 """
 
+_TREND_SCHEMA = """
+CREATE TABLE IF NOT EXISTS trend_signals (
+    source TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    creator TEXT,
+    views INTEGER,
+    velocity_score REAL,
+    route TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    PRIMARY KEY (source, external_id)
+);
+"""
+
 
 class SQLiteStore:
     def __init__(self, path: str):
         self.path = path
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self.connection = sqlite3.connect(path)
-        self.connection.execute(_SCHEMA)
+        self.connection.execute(_CANDIDATE_SCHEMA)
+        self.connection.execute(_TREND_SCHEMA)
         self.connection.commit()
 
     def close(self) -> None:
@@ -101,8 +120,52 @@ class SQLiteStore:
         )
         self.connection.commit()
 
+    def upsert_trend(self, signal: TrendSignal) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        payload = json.dumps(
+            asdict(signal),
+            ensure_ascii=False,
+            default=_json_default,
+            sort_keys=True,
+        )
+        self.connection.execute(
+            """
+            INSERT INTO trend_signals (
+                source, external_id, title, source_url, creator, views,
+                velocity_score, route, payload_json, first_seen, last_seen
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(source, external_id) DO UPDATE SET
+                title=excluded.title,
+                source_url=excluded.source_url,
+                creator=excluded.creator,
+                views=excluded.views,
+                velocity_score=excluded.velocity_score,
+                route=excluded.route,
+                payload_json=excluded.payload_json,
+                last_seen=excluded.last_seen
+            """,
+            (
+                signal.source.value,
+                signal.external_id,
+                signal.title,
+                signal.source_url,
+                signal.creator,
+                signal.views,
+                signal.velocity_score,
+                signal.route.value,
+                payload,
+                now,
+                now,
+            ),
+        )
+        self.connection.commit()
+
     def count(self) -> int:
         row = self.connection.execute("SELECT COUNT(*) FROM candidates").fetchone()
+        return int(row[0]) if row else 0
+
+    def trend_count(self) -> int:
+        row = self.connection.execute("SELECT COUNT(*) FROM trend_signals").fetchone()
         return int(row[0]) if row else 0
 
 

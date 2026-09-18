@@ -1,0 +1,1 @@
+"""Live Trend Intelligence collectors."""

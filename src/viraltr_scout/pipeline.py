@@ -17,12 +17,16 @@ from .notifications.telegram import TelegramNotifier, format_candidate
 from .rights_gate import apply_rights_gate
 from .scoring import calculate_final_score, score_candidate_pre_youtube
 from .storage.sqlite import SQLiteStore
+from .trends.base import TrendSignal
+from .trends.collectors.bilibili import BilibiliTrendCollector
+from .trends.collectors.douyin import DouyinTrendCollector
+from .trends.collectors.kuaishou import KuaishouTrendCollector
 from .youtube.competition import YouTubeCompetitionChecker, YouTubeQuotaExceeded
 
 
-async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, int | bool]:
+async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, object]:
     timeout = httpx.Timeout(30.0, connect=15.0)
-    headers = {"User-Agent": "ViralTRScoutBot/0.2 (https://github.com/ozgurozbakir/viraltr-scout)"}
+    headers = {"User-Agent": "ViralTRScoutBot/0.3 (https://github.com/ozgurozbakir/viraltr-scout)"}
 
     async with httpx.AsyncClient(
         timeout=timeout,
@@ -34,14 +38,46 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, in
             InternetArchiveCollector(client),
             WikimediaCollector(client),
         ]
+        trend_collectors = {
+            "bilibili": BilibiliTrendCollector(client),
+            "douyin": DouyinTrendCollector(client),
+            "kuaishou": KuaishouTrendCollector(client),
+        }
 
-        batches = await asyncio.gather(
-            *[_safe_collect(collector.collect(settings.collector_limit)) for collector in collectors]
+        candidate_batches, trend_batches = await asyncio.gather(
+            asyncio.gather(
+                *[_safe_collect(collector.collect(settings.collector_limit)) for collector in collectors]
+            ),
+            asyncio.gather(
+                *[
+                    _safe_trend_collect(name, collector.collect(settings.trend_limit))
+                    for name, collector in trend_collectors.items()
+                ]
+            ),
         )
-        candidates = dedupe_candidates([item for batch in batches for item in batch])
+
+        candidates = dedupe_candidates(
+            [item for batch in candidate_batches for item in batch]
+        )
+        trend_signals: list[TrendSignal] = []
+        trend_failures: list[str] = []
+        trend_counts: dict[str, int] = {}
+        for source_name, signals, failed in trend_batches:
+            trend_counts[source_name] = len(signals)
+            trend_signals.extend(signals)
+            if failed:
+                trend_failures.append(source_name)
+
+        trend_signals.sort(
+            key=lambda item: item.velocity_score or 0.0,
+            reverse=True,
+        )
 
         store = SQLiteStore(settings.db_path)
         try:
+            for signal in trend_signals:
+                store.upsert_trend(signal)
+
             for candidate in candidates:
                 apply_license_gate(candidate)
                 apply_rights_gate(candidate)
@@ -121,7 +157,7 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, in
             )
             top_score = analyzed[0].final_score if analyzed else None
 
-            summary: dict[str, int | bool] = {
+            summary: dict[str, object] = {
                 "collected": len(candidates),
                 "viral_pass": len(viral),
                 "youtube_analyzed": len(analyzed),
@@ -130,6 +166,10 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, in
                 "finalists": len(finalists),
                 "asset_pass_or_review": asset_pass_or_review,
                 "database_total": store.count(),
+                "trend_signals": len(trend_signals),
+                "trend_database_total": store.trend_count(),
+                "trend_counts": trend_counts,
+                "trend_failures": trend_failures,
             }
 
             if (
@@ -152,6 +192,9 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, in
                     asset_pass_or_review=int(summary["asset_pass_or_review"]),
                     top_score=top_score,
                     watchlist=watchlist,
+                    trend_counts=trend_counts,
+                    trend_failures=trend_failures,
+                    top_trends=trend_signals[:5],
                 )
                 for rank, candidate in enumerate(finalists, 1):
                     await notifier.send_candidate(candidate, rank)
@@ -160,6 +203,20 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, in
                     print(f"[top-score] {top_score:.2f}")
                 for rank, candidate in enumerate(finalists, 1):
                     print(format_candidate(candidate, rank))
+
+            if trend_signals:
+                print(
+                    "[trend-top-5]",
+                    [
+                        {
+                            "source": item.source.value,
+                            "title": item.title[:80],
+                            "velocity": item.velocity_score,
+                            "route": item.route.value,
+                        }
+                        for item in trend_signals[:5]
+                    ],
+                )
 
             if analyzed:
                 preview = [
@@ -182,6 +239,21 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, in
 async def _safe_collect(awaitable: Awaitable[list[VideoCandidate]]) -> list[VideoCandidate]:
     try:
         return await awaitable
-    except Exception as exc:  # Keep one source outage from stopping the daily run.
+    except Exception as exc:
         print(f"[collector] skipped after error: {type(exc).__name__}: {exc}")
         return []
+
+
+async def _safe_trend_collect(
+    name: str,
+    awaitable: Awaitable[list[TrendSignal]],
+) -> tuple[str, list[TrendSignal], bool]:
+    try:
+        signals = await awaitable
+        if not signals:
+            print(f"[trend:{name}] no signals returned")
+            return name, [], True
+        return name, signals, False
+    except Exception as exc:
+        print(f"[trend:{name}] skipped after error: {type(exc).__name__}: {exc}")
+        return name, [], True
