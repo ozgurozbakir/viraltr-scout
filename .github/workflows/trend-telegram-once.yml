@@ -1,0 +1,30 @@
+name: One-time China Trend Telegram
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/trend-telegram-once.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install
+        run: python -m pip install -e .
+      - name: Collect trends and send Telegram summary
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VIRALTR_DB_PATH: data/trend-telegram-once.sqlite3
+          VIRALTR_COLLECTOR_LIMIT: "10"
+          VIRALTR_TREND_LIMIT: "10"
+        run: viraltr-scout --skip-youtube
