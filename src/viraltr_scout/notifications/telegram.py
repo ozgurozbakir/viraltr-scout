@@ -14,25 +14,45 @@ class TelegramNotifier:
         self.chat_id = chat_id
 
     async def send_candidate(self, candidate: VideoCandidate, rank: int) -> None:
-        text = format_candidate(candidate, rank)
+        await self._send(format_candidate(candidate, rank), source_url=candidate.source_url)
+
+    async def send_summary(
+        self,
+        *,
+        collected: int,
+        viral_pass: int,
+        youtube_analyzed: int,
+        finalists: int,
+        asset_pass_or_review: int,
+        top_score: float | None,
+    ) -> None:
+        top_text = f"{top_score:.1f}/100" if top_score is not None else "—"
+        text = (
+            "✅ <b>ViralTR Scout tamamlandı</b>\n\n"
+            f"Toplanan aday: {collected}\n"
+            f"Viral lisans+hak PASS: {viral_pass}\n"
+            f"YouTube TR analiz edilen: {youtube_analyzed}\n"
+            f"72+ finalist: {finalists}\n"
+            f"Asset PASS/REVIEW: {asset_pass_or_review}\n"
+            f"En yüksek final skor: {top_text}"
+        )
+        await self._send(text)
+
+    async def _send(self, text: str, *, source_url: str | None = None) -> None:
+        payload: dict = {
+            "chat_id": self.chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": False,
+        }
+        if source_url:
+            payload["reply_markup"] = {
+                "inline_keyboard": [[{"text": "Kaynağı aç", "url": source_url}]]
+            }
+
         response = await self.client.post(
             f"https://api.telegram.org/bot{self.token}/sendMessage",
-            json={
-                "chat_id": self.chat_id,
-                "text": text,
-                "parse_mode": "HTML",
-                "disable_web_page_preview": False,
-                "reply_markup": {
-                    "inline_keyboard": [
-                        [
-                            {
-                                "text": "Kaynağı aç",
-                                "url": candidate.source_url,
-                            }
-                        ]
-                    ]
-                },
-            },
+            json=payload,
         )
         response.raise_for_status()
 
