@@ -10,12 +10,24 @@ from ..base import ReuseRoute, TrendSignal
 
 
 HOME_URL = "https://www.kuaishou.com/?isHome=1"
+GRAPHQL_URL = "https://www.kuaishou.com/graphql"
 DAILYHOT_URLS = (
     "https://api-hot.imsyy.top/kuaishou",
     "https://api-hot.imsyy.top/kuaishou/",
+    "https://api-hot.lhzzs.top/kuaishou/",
+    "https://daily-hot-api.dshuais.com/kuaishou/",
 )
 _APOLLO_RE = re.compile(r"window\.__APOLLO_STATE__=(.*?);\(function\(\)", re.S)
 _CLIENT_KEY_RE = re.compile(r"clientCacheKey=([A-Za-z0-9_-]+)")
+_BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/121.0.0.0 Safari/537.36"
+    ),
+    "Content-Type": "application/json",
+    "Referer": "https://www.kuaishou.com/",
+}
 
 
 class KuaishouTrendCollector:
@@ -23,12 +35,53 @@ class KuaishouTrendCollector:
         self.client = client
 
     async def collect(self, limit: int = 20) -> list[TrendSignal]:
+        graphql = await self._collect_graphql(limit)
+        if graphql:
+            return graphql
+
+        homepage = await self._collect_home(limit)
+        if homepage:
+            return homepage
+
+        fallback = await self._collect_dailyhot(limit)
+        if fallback:
+            return fallback
+
+        return []
+
+    async def _collect_graphql(self, limit: int) -> list[TrendSignal]:
+        body = {
+            "operationName": "visionHotRank",
+            "variables": {"page": "home"},
+            "query": (
+                "query visionHotRank($page: String) { "
+                "visionHotRank(page: $page) { "
+                "items { id name hotValue poster photoIds } "
+                "} }"
+            ),
+        }
+        try:
+            response = await self.client.post(
+                GRAPHQL_URL,
+                json=body,
+                headers=_BROWSER_HEADERS,
+            )
+            response.raise_for_status()
+            signals = parse_kuaishou_graphql(response.json(), limit=limit)
+            if signals:
+                return signals
+        except (httpx.HTTPError, ValueError):
+            pass
+        return []
+
+    async def _collect_home(self, limit: int) -> list[TrendSignal]:
         try:
             response = await self.client.get(
                 HOME_URL,
                 headers={
                     "Referer": "https://www.kuaishou.com/",
                     "Accept": "text/html,application/xhtml+xml",
+                    "User-Agent": _BROWSER_HEADERS["User-Agent"],
                 },
             )
             response.raise_for_status()
@@ -39,18 +92,68 @@ class KuaishouTrendCollector:
                 return signals
         except httpx.HTTPError:
             pass
+        return []
 
+    async def _collect_dailyhot(self, limit: int) -> list[TrendSignal]:
         for url in DAILYHOT_URLS:
             try:
                 response = await self.client.get(url)
                 response.raise_for_status()
                 signals = parse_dailyhot_kuaishou(response.json(), limit=limit)
                 if signals:
+                    for signal in signals:
+                        signal.metadata["fallback_url"] = url
                     return signals
             except (httpx.HTTPError, ValueError):
                 continue
-
         return []
+
+
+def parse_kuaishou_graphql(payload: dict, *, limit: int = 20) -> list[TrendSignal]:
+    items = (
+        payload.get("data", {})
+        .get("visionHotRank", {})
+        .get("items", [])
+    )
+    if not isinstance(items, list):
+        return []
+
+    signals: list[TrendSignal] = []
+    for rank, item in enumerate(items[:limit], 1):
+        title = str(item.get("name") or "").strip()
+        if not title:
+            continue
+
+        photo_ids = item.get("photoIds") or []
+        photo_id = str(photo_ids[0]).strip() if photo_ids else ""
+        external_id = photo_id or str(item.get("id") or rank).strip()
+        hot_value = _parse_hot(item.get("hotValue"))
+
+        if photo_id:
+            source_url = f"https://www.kuaishou.com/short-video/{photo_id}"
+        else:
+            source_url = (
+                "https://www.kuaishou.com/search/video?searchKey="
+                + httpx.QueryParams({"q": title}).get("q", title)
+            )
+
+        signals.append(
+            TrendSignal(
+                source=Source.KUAISHOU,
+                external_id=external_id,
+                title=title,
+                source_url=source_url,
+                velocity_score=_hot_score(hot_value, rank),
+                route=ReuseRoute.TOPIC_ONLY,
+                metadata={
+                    "rank": rank,
+                    "hot_value": hot_value,
+                    "provenance": "kuaishou_graphql",
+                    "graph_id": item.get("id"),
+                },
+            )
+        )
+    return signals
 
 
 def parse_kuaishou_home(text: str, *, limit: int = 20) -> list[TrendSignal]:
