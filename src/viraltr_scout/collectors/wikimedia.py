@@ -24,11 +24,16 @@ class WikimediaCollector:
                 "action": "query",
                 "format": "json",
                 "formatversion": 2,
-                "list": "allimages",
-                "aisort": "timestamp",
-                "aidir": "older",
-                "ailimit": min(limit, 40),
-                "aiprop": "timestamp|url|mime|mediatype|extmetadata|user",
+                "generator": "search",
+                "gsrsearch": "filetype:video",
+                "gsrnamespace": 6,
+                "gsrlimit": min(limit, 50),
+                "gsrsort": "create_timestamp_desc",
+                "prop": "imageinfo",
+                "iiprop": "timestamp|user|url|mime|mediatype|extmetadata",
+                "iiextmetadatafilter": (
+                    "LicenseShortName|LicenseUrl|Artist|ImageDescription|Language"
+                ),
             },
             headers={
                 "User-Agent": WIKIMEDIA_USER_AGENT,
@@ -36,10 +41,18 @@ class WikimediaCollector:
             },
         )
         response.raise_for_status()
-        items = response.json().get("query", {}).get("allimages", [])
+
+        pages = response.json().get("query", {}).get("pages", [])
+        if isinstance(pages, dict):
+            pages = list(pages.values())
 
         candidates: list[VideoCandidate] = []
-        for item in items:
+        for page in pages:
+            info_list = page.get("imageinfo") or []
+            if not info_list:
+                continue
+            item = info_list[0]
+
             mime = str(item.get("mime") or "")
             media_type = str(item.get("mediatype") or "")
             if not (mime.startswith("video/") or media_type.upper() == "VIDEO"):
@@ -50,17 +63,18 @@ class WikimediaCollector:
             license_url = _meta(meta, "LicenseUrl")
             artist = clean_text(_meta(meta, "Artist")) or clean_text(item.get("user"))
 
-            title = str(item.get("name") or "").removeprefix("File:")
+            raw_title = str(page.get("title") or "")
+            title = raw_title.removeprefix("File:")
             page_url = item.get("descriptionurl") or (
-                "https://commons.wikimedia.org/wiki/File:"
-                + title.replace(" ", "_")
+                "https://commons.wikimedia.org/wiki/"
+                + raw_title.replace(" ", "_")
             )
 
             candidates.append(
                 VideoCandidate(
                     source=Source.WIKIMEDIA,
                     track=Track.ASSET,
-                    external_id=str(item.get("name") or title),
+                    external_id=raw_title or title,
                     title=title or "Untitled Wikimedia video",
                     source_url=page_url,
                     author=artist,
