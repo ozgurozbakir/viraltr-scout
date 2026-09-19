@@ -11,18 +11,18 @@ Three lanes stay separate:
   pipeline.
 - **Asset Library:** Internet Archive and Wikimedia Commons provide reusable
   footage/topic candidates.
-- **Trend Intelligence:** Bilibili, Douyin and Kuaishou are now live trend-signal
+- **Trend Intelligence:** Bilibili, Douyin and Kuaishou are live trend-signal
   collectors. Their content is not automatically reusable production footage.
 
-v0.3 adds:
+## Candidate thresholds
 
-- live Bilibili popular-video signals
-- live Douyin hot-search signals
-- live Kuaishou hot-rank extraction when the public web response exposes it
-- persistent trend-signal history in SQLite
-- China trend counts, source failures and top signals in Telegram
-- source-by-source graceful degradation so one blocked Chinese platform does not
-  stop the daily scout
+The system uses two thresholds:
+
+- **67+** — Telegram candidate / PILOT. Worth human review and production
+  feasibility checking.
+- **72+** — FINALIST. Higher-priority candidate.
+
+Lowering the notification threshold does not weaken the license or rights gates.
 
 ## Trend reuse policy
 
@@ -63,8 +63,6 @@ The rights gate is triage, not legal advice or a legal guarantee.
 - Freshness: 10%
 - Source confidence: 10%
 
-The finalist threshold remains **72/100**.
-
 ## YouTube originality rule
 
 The source is input, not the finished product. The production workflow is new
@@ -92,8 +90,9 @@ collectors. Optional tuning is documented in `.env.example`.
 
 ## Automation
 
-`.github/workflows/daily.yml` runs at **07:17 Europe/Istanbul** and supports
-manual `workflow_dispatch`.
+`.github/workflows/daily.yml` runs every morning in Europe/Istanbul and supports
+manual `workflow_dispatch`. A push-based recovery trigger is available for the
+watchdog.
 
 ## Current collectors
 
@@ -102,7 +101,7 @@ manual `workflow_dispatch`.
 - Wikimedia Commons — asset lane
 - Bilibili — live trend lane
 - Douyin — live trend lane
-- Kuaishou — best-effort live trend lane
+- Kuaishou — live trend lane
 
 Chinese platforms may apply anti-bot/geographic controls. A blocked collector is
 reported in Telegram and does not stop the remaining pipeline.
