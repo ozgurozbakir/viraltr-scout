@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "viraltr-scout"
-version = "0.3.0"
+version = "0.4.0"
 description = "Licensed viral-video discovery and Turkish YouTube opportunity scout."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,9 +16,14 @@ dependencies = [
 dev = [
   "pytest>=8,<9",
 ]
+studio = [
+  "faster-whisper>=1.1,<2",
+  "yt-dlp>=2025.1.1",
+]
 
 [project.scripts]
 viraltr-scout = "viraltr_scout.__main__:main"
+viraltr-studio = "viraltr_scout.studio.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/viraltr_scout"]

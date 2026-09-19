@@ -42,6 +42,8 @@ class TelegramNotifier:
         finalists: int,
         notify_threshold: float,
         finalist_threshold: float,
+        studio_enqueued: int,
+        studio_queue_total: int,
         asset_pass_or_review: int,
         top_score: float | None,
         watchlist: list[VideoCandidate],
@@ -61,6 +63,8 @@ class TelegramNotifier:
             f"YouTube kota durumu: {quota_text}\n"
             f"{notify_threshold:.0f}+ Telegram adayı: {notified}\n"
             f"{finalist_threshold:.0f}+ finalist: {finalists}\n"
+            f"Studio yeni kuyruk: {studio_enqueued}\n"
+            f"Studio bekleyen toplam: {studio_queue_total}\n"
             f"Asset PASS/REVIEW: {asset_pass_or_review}\n"
             f"En yüksek final skor: {top_text}\n"
             f"Çin trend sinyali: {sum(trend_counts.values())}"

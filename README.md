@@ -1,4 +1,4 @@
-# ViralTR Scout
+# ViralTR Scout + Studio
 
 ViralTR Scout discovers openly licensed video opportunities and estimates whether
 the topic is still under-served on Turkish YouTube.
@@ -23,6 +23,40 @@ The system uses two thresholds:
 - **72+** — FINALIST. Higher-priority candidate.
 
 Lowering the notification threshold does not weaken the license or rights gates.
+
+## Studio v0.1
+
+Rights-cleared 67+ candidates are placed in a persistent Studio queue. Studio is
+source-language agnostic: English, German, French, Chinese, Japanese, Korean and
+other languages follow the same flow.
+
+Studio v0.1:
+
+1. re-checks the license/rights gate before media intake
+2. stores the source URL and captured license evidence in a manifest
+3. ingests the source media with yt-dlp
+4. extracts 16 kHz mono audio with FFmpeg
+5. detects visual scene boundaries with FFmpeg
+6. uses faster-whisper with automatic language detection
+7. stores the original-language transcript with timecodes
+8. creates provisional language-agnostic highlight windows
+9. waits for a pluggable Turkish semantic-analysis provider to turn those
+   provisional windows into Turkish understanding + final highlight reasons
+
+`topic_only` trend signals never enter reusable-media intake. `permission_c`
+signals require explicit permission before that changes.
+
+The worker is deliberately separate from the daily GitHub Actions Scout:
+
+```bash
+python -m pip install -e ".[studio]"
+# FFmpeg/ffprobe must also be installed and available in PATH.
+viraltr-studio --db data/viraltr.sqlite3 --work-dir data/studio
+```
+
+If no Turkish semantic provider is configured, completed transcription/scene work
+is preserved with status `needs_semantic_analysis`; it is not discarded or
+pretended to be semantically understood.
 
 ## Trend reuse policy
 
@@ -77,6 +111,10 @@ Python 3.11+:
 python -m pip install -e ".[dev]"
 pytest
 viraltr-scout --dry-run --skip-youtube
+
+# Local Studio worker
+python -m pip install -e ".[studio]"
+viraltr-studio --db data/viraltr.sqlite3 --work-dir data/studio
 ```
 
 Repository secrets:
