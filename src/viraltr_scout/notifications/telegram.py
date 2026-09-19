@@ -14,8 +14,21 @@ class TelegramNotifier:
         self.token = token
         self.chat_id = chat_id
 
-    async def send_candidate(self, candidate: VideoCandidate, rank: int) -> None:
-        await self._send(format_candidate(candidate, rank), source_url=candidate.source_url)
+    async def send_candidate(
+        self,
+        candidate: VideoCandidate,
+        rank: int,
+        *,
+        finalist_threshold: float,
+    ) -> None:
+        await self._send(
+            format_candidate(
+                candidate,
+                rank,
+                finalist_threshold=finalist_threshold,
+            ),
+            source_url=candidate.source_url,
+        )
 
     async def send_summary(
         self,
@@ -25,7 +38,10 @@ class TelegramNotifier:
         youtube_analyzed: int,
         youtube_search_calls: int,
         quota_exhausted: bool,
+        notified: int,
         finalists: int,
+        notify_threshold: float,
+        finalist_threshold: float,
         asset_pass_or_review: int,
         top_score: float | None,
         watchlist: list[VideoCandidate],
@@ -43,7 +59,8 @@ class TelegramNotifier:
             f"YouTube TR analiz edilen: {youtube_analyzed}\n"
             f"YouTube search çağrısı: {youtube_search_calls}\n"
             f"YouTube kota durumu: {quota_text}\n"
-            f"72+ finalist: {finalists}\n"
+            f"{notify_threshold:.0f}+ Telegram adayı: {notified}\n"
+            f"{finalist_threshold:.0f}+ finalist: {finalists}\n"
             f"Asset PASS/REVIEW: {asset_pass_or_review}\n"
             f"En yüksek final skor: {top_text}\n"
             f"Çin trend sinyali: {sum(trend_counts.values())}"
@@ -62,7 +79,7 @@ class TelegramNotifier:
             )
 
         if watchlist:
-            text += "\n\n<b>İzleme listesi (finalist değil)</b>"
+            text += f"\n\n<b>İzleme listesi ({notify_threshold:.0f} altı)</b>"
             for index, candidate in enumerate(watchlist[:3], 1):
                 title = html.escape(candidate.title[:90])
                 score = candidate.final_score or 0.0
@@ -98,16 +115,22 @@ class TelegramNotifier:
         response.raise_for_status()
 
 
-def format_candidate(candidate: VideoCandidate, rank: int) -> str:
+def format_candidate(
+    candidate: VideoCandidate,
+    rank: int,
+    *,
+    finalist_threshold: float,
+) -> str:
     title = html.escape(candidate.title)
     author = html.escape(candidate.author or "Bilinmiyor")
     license_name = html.escape(candidate.license_name or "Bilinmiyor")
     views = candidate.views_all_time or 0
     final = candidate.final_score or 0.0
     gap = candidate.turkey_gap_score or 0.0
+    status = "FINALIST" if final >= finalist_threshold else "PİLOT"
 
     return (
-        f"🔥 <b>ViralTR Scout — #{rank}</b>\n\n"
+        f"🔥 <b>ViralTR Scout — #{rank} — {status}</b>\n\n"
         f"<b>{title}</b>\n"
         f"Kaynak: {candidate.source.value}\n"
         f"Üretici/Yükleyen: {author}\n"
