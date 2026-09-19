@@ -137,16 +137,22 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
             ]
             analyzed.sort(key=lambda item: item.final_score or 0.0, reverse=True)
 
+            notified = [
+                candidate
+                for candidate in analyzed
+                if (candidate.final_score or 0.0) >= settings.notify_threshold
+            ][: settings.notify_top_n]
+
             finalists = [
                 candidate
                 for candidate in analyzed
-                if (candidate.final_score or 0.0) >= settings.queue_threshold
-            ][: settings.notify_top_n]
+                if (candidate.final_score or 0.0) >= settings.finalist_threshold
+            ]
 
             watchlist = [
                 candidate
                 for candidate in analyzed
-                if (candidate.final_score or 0.0) < settings.queue_threshold
+                if (candidate.final_score or 0.0) < settings.notify_threshold
             ][:3]
 
             asset_pass_or_review = sum(
@@ -163,6 +169,7 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                 "youtube_analyzed": len(analyzed),
                 "youtube_search_calls": youtube_search_calls,
                 "quota_exhausted": quota_exhausted,
+                "notified": len(notified),
                 "finalists": len(finalists),
                 "asset_pass_or_review": asset_pass_or_review,
                 "database_total": store.count(),
@@ -188,7 +195,10 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                     youtube_analyzed=int(summary["youtube_analyzed"]),
                     youtube_search_calls=int(summary["youtube_search_calls"]),
                     quota_exhausted=bool(summary["quota_exhausted"]),
+                    notified=int(summary["notified"]),
                     finalists=int(summary["finalists"]),
+                    notify_threshold=settings.notify_threshold,
+                    finalist_threshold=settings.finalist_threshold,
                     asset_pass_or_review=int(summary["asset_pass_or_review"]),
                     top_score=top_score,
                     watchlist=watchlist,
@@ -196,13 +206,23 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                     trend_failures=trend_failures,
                     top_trends=trend_signals[:5],
                 )
-                for rank, candidate in enumerate(finalists, 1):
-                    await notifier.send_candidate(candidate, rank)
+                for rank, candidate in enumerate(notified, 1):
+                    await notifier.send_candidate(
+                        candidate,
+                        rank,
+                        finalist_threshold=settings.finalist_threshold,
+                    )
             else:
                 if top_score is not None:
                     print(f"[top-score] {top_score:.2f}")
-                for rank, candidate in enumerate(finalists, 1):
-                    print(format_candidate(candidate, rank))
+                for rank, candidate in enumerate(notified, 1):
+                    print(
+                        format_candidate(
+                            candidate,
+                            rank,
+                            finalist_threshold=settings.finalist_threshold,
+                        )
+                    )
 
             if trend_signals:
                 print(

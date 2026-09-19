@@ -14,6 +14,17 @@ def _float_env(name: str, default: float) -> float:
     return float(value) if value else default
 
 
+def _threshold_env(primary: str, legacy: str | None, default: float) -> float:
+    value = os.getenv(primary)
+    if value:
+        return float(value)
+    if legacy:
+        legacy_value = os.getenv(legacy)
+        if legacy_value:
+            return float(legacy_value)
+    return default
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     youtube_api_key: str | None
@@ -24,7 +35,8 @@ class Settings:
     trend_limit: int
     youtube_top_n: int
     notify_top_n: int
-    queue_threshold: float
+    notify_threshold: float
+    finalist_threshold: float
     peertube_instances: tuple[str, ...]
     dry_run: bool = False
 
@@ -47,7 +59,12 @@ class Settings:
             trend_limit=_int_env("VIRALTR_TREND_LIMIT", 20),
             youtube_top_n=_int_env("VIRALTR_YOUTUBE_TOP_N", 25),
             notify_top_n=_int_env("VIRALTR_NOTIFY_TOP_N", 3),
-            queue_threshold=_float_env("VIRALTR_QUEUE_THRESHOLD", 72.0),
+            notify_threshold=_threshold_env(
+                "VIRALTR_NOTIFY_THRESHOLD",
+                "VIRALTR_QUEUE_THRESHOLD",
+                67.0,
+            ),
+            finalist_threshold=_float_env("VIRALTR_FINALIST_THRESHOLD", 72.0),
             peertube_instances=instances,
             dry_run=dry_run,
         )
