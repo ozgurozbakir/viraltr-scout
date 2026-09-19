@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
-from ..models import VideoCandidate
+from ..models import GateDecision, Source, Track, VideoCandidate
+from ..studio.models import StudioStatus
 from ..trends.base import TrendSignal
 
 
@@ -52,6 +53,20 @@ CREATE TABLE IF NOT EXISTS trend_signals (
 );
 """
 
+_STUDIO_JOB_SCHEMA = """
+CREATE TABLE IF NOT EXISTS studio_jobs (
+    source TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    candidate_payload_json TEXT NOT NULL,
+    manifest_path TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (source, external_id)
+);
+"""
+
 
 class SQLiteStore:
     def __init__(self, path: str):
@@ -60,6 +75,7 @@ class SQLiteStore:
         self.connection = sqlite3.connect(path)
         self.connection.execute(_CANDIDATE_SCHEMA)
         self.connection.execute(_TREND_SCHEMA)
+        self.connection.execute(_STUDIO_JOB_SCHEMA)
         self.connection.commit()
 
     def close(self) -> None:
@@ -67,12 +83,7 @@ class SQLiteStore:
 
     def upsert(self, candidate: VideoCandidate) -> None:
         now = datetime.now(timezone.utc).isoformat()
-        payload = json.dumps(
-            asdict(candidate),
-            ensure_ascii=False,
-            default=_json_default,
-            sort_keys=True,
-        )
+        payload = _candidate_payload(candidate)
 
         self.connection.execute(
             """
@@ -160,6 +171,88 @@ class SQLiteStore:
         )
         self.connection.commit()
 
+    def enqueue_studio(self, candidate: VideoCandidate) -> bool:
+        now = datetime.now(timezone.utc).isoformat()
+        cursor = self.connection.execute(
+            """
+            INSERT OR IGNORE INTO studio_jobs (
+                source, external_id, status, candidate_payload_json,
+                manifest_path, error, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)
+            """,
+            (
+                candidate.source.value,
+                candidate.external_id,
+                StudioStatus.QUEUED.value,
+                _candidate_payload(candidate),
+                now,
+                now,
+            ),
+        )
+        self.connection.commit()
+        return cursor.rowcount == 1
+
+    def claim_next_studio_candidate(self) -> VideoCandidate | None:
+        row = self.connection.execute(
+            """
+            SELECT source, external_id, candidate_payload_json
+            FROM studio_jobs
+            WHERE status = ?
+            ORDER BY created_at ASC
+            LIMIT 1
+            """,
+            (StudioStatus.QUEUED.value,),
+        ).fetchone()
+        if not row:
+            return None
+
+        source, external_id, payload = row
+        now = datetime.now(timezone.utc).isoformat()
+        cursor = self.connection.execute(
+            """
+            UPDATE studio_jobs
+            SET status = ?, updated_at = ?
+            WHERE source = ? AND external_id = ? AND status = ?
+            """,
+            (
+                StudioStatus.PROCESSING.value,
+                now,
+                source,
+                external_id,
+                StudioStatus.QUEUED.value,
+            ),
+        )
+        self.connection.commit()
+        if cursor.rowcount != 1:
+            return None
+        return _candidate_from_payload(json.loads(payload))
+
+    def update_studio_job(
+        self,
+        candidate: VideoCandidate,
+        *,
+        status: StudioStatus,
+        manifest_path: str | None = None,
+        error: str | None = None,
+    ) -> None:
+        self.connection.execute(
+            """
+            UPDATE studio_jobs
+            SET status = ?, manifest_path = COALESCE(?, manifest_path),
+                error = ?, updated_at = ?
+            WHERE source = ? AND external_id = ?
+            """,
+            (
+                status.value,
+                manifest_path,
+                error,
+                datetime.now(timezone.utc).isoformat(),
+                candidate.source.value,
+                candidate.external_id,
+            ),
+        )
+        self.connection.commit()
+
     def count(self) -> int:
         row = self.connection.execute("SELECT COUNT(*) FROM candidates").fetchone()
         return int(row[0]) if row else 0
@@ -167,6 +260,38 @@ class SQLiteStore:
     def trend_count(self) -> int:
         row = self.connection.execute("SELECT COUNT(*) FROM trend_signals").fetchone()
         return int(row[0]) if row else 0
+
+    def studio_job_count(self, status: StudioStatus | None = None) -> int:
+        if status is None:
+            row = self.connection.execute("SELECT COUNT(*) FROM studio_jobs").fetchone()
+        else:
+            row = self.connection.execute(
+                "SELECT COUNT(*) FROM studio_jobs WHERE status = ?",
+                (status.value,),
+            ).fetchone()
+        return int(row[0]) if row else 0
+
+
+def _candidate_payload(candidate: VideoCandidate) -> str:
+    return json.dumps(
+        asdict(candidate),
+        ensure_ascii=False,
+        default=_json_default,
+        sort_keys=True,
+    )
+
+
+def _candidate_from_payload(data: dict[str, Any]) -> VideoCandidate:
+    data = dict(data)
+    data["source"] = Source(data["source"])
+    data["track"] = Track(data["track"])
+    if data.get("license_decision"):
+        data["license_decision"] = GateDecision(data["license_decision"])
+    if data.get("rights_decision"):
+        data["rights_decision"] = GateDecision(data["rights_decision"])
+    if isinstance(data.get("published_at"), str):
+        data["published_at"] = datetime.fromisoformat(data["published_at"])
+    return VideoCandidate(**data)
 
 
 def _json_default(value: Any):
