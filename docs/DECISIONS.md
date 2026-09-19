@@ -59,3 +59,25 @@ Finalist threshold remains 72/100.
 
 A translated dub/subtitle-only repost is not the target. Source material and
 trend signals are inputs to a new Turkish research/script/narration/edit.
+
+## Studio v0.1 decisions
+
+- Source language is not a routing criterion. Speech language is detected
+  automatically and the original-language transcript is preserved.
+- Turkish is the target understanding/production language, not an assumption
+  about the source language.
+- Only candidates with both license PASS and rights PASS can enter automatic
+  reusable-media intake.
+- `licensed_b` trend material may enter reusable-media intake;
+  `permission_c` waits for explicit permission; `topic_only` remains research
+  input and is not downloaded for reuse.
+- Scout and Studio are separate runtimes. GitHub Actions keeps doing lightweight
+  discovery; a local/persistent worker performs media-heavy work.
+- Every Studio job keeps an auditable JSON manifest: source URL, license evidence,
+  detected language, transcript, scenes, highlights, provider names and errors.
+- faster-whisper is the first local STT implementation and must use automatic
+  language detection rather than a Chinese/English hard-code.
+- Turkish semantic understanding is a provider interface. Until a semantic
+  provider is configured, Studio preserves all completed work and marks the job
+  `needs_semantic_analysis`.
+- Provisional structural highlights are not represented as semantically verified.
