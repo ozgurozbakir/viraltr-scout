@@ -17,6 +17,8 @@ from .notifications.telegram import TelegramNotifier, format_candidate
 from .rights_gate import apply_rights_gate
 from .scoring import calculate_final_score, score_candidate_pre_youtube
 from .storage.sqlite import SQLiteStore
+from .studio.eligibility import candidate_studio_eligibility
+from .studio.models import StudioStatus
 from .trends.base import TrendSignal
 from .trends.collectors.bilibili import BilibiliTrendCollector
 from .trends.collectors.douyin import DouyinTrendCollector
@@ -155,6 +157,13 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                 if (candidate.final_score or 0.0) < settings.notify_threshold
             ][:3]
 
+            studio_enqueued = 0
+            for candidate in notified:
+                eligibility = candidate_studio_eligibility(candidate)
+                if eligibility.can_download_for_reuse and store.enqueue_studio(candidate):
+                    studio_enqueued += 1
+            studio_queue_total = store.studio_job_count(StudioStatus.QUEUED)
+
             asset_pass_or_review = sum(
                 1
                 for item in candidates
@@ -171,6 +180,8 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                 "quota_exhausted": quota_exhausted,
                 "notified": len(notified),
                 "finalists": len(finalists),
+                "studio_enqueued": studio_enqueued,
+                "studio_queue_total": studio_queue_total,
                 "asset_pass_or_review": asset_pass_or_review,
                 "database_total": store.count(),
                 "trend_signals": len(trend_signals),
@@ -199,6 +210,8 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                     finalists=int(summary["finalists"]),
                     notify_threshold=settings.notify_threshold,
                     finalist_threshold=settings.finalist_threshold,
+                    studio_enqueued=int(summary["studio_enqueued"]),
+                    studio_queue_total=int(summary["studio_queue_total"]),
                     asset_pass_or_review=int(summary["asset_pass_or_review"]),
                     top_score=top_score,
                     watchlist=watchlist,
