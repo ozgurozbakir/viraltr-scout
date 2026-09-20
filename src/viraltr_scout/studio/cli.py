@@ -18,6 +18,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--db", default="data/viraltr.sqlite3")
     parser.add_argument("--work-dir", default="data/studio")
     parser.add_argument("--whisper-model", default="small")
+    parser.add_argument("--whisper-device", default="auto")
+    parser.add_argument("--whisper-compute-type", default="default")
     parser.add_argument("--max-highlights", type=int, default=8)
     return parser
 
@@ -35,7 +37,11 @@ def main() -> None:
         downloader=YtDlpDownloader(),
         audio_extractor=FFmpegAudioExtractor(),
         scene_detector=FFmpegSceneDetector(),
-        transcriber=FasterWhisperTranscriber(args.whisper_model),
+        transcriber=FasterWhisperTranscriber(
+            args.whisper_model,
+            device=args.whisper_device,
+            compute_type=args.whisper_compute_type,
+        ),
         analyzer=None,
         max_highlights=args.max_highlights,
     )
