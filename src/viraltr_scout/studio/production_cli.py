@@ -97,6 +97,12 @@ def produce_manifest(
         plan=plan,
         output_path=output_dir / "draft_vertical.mp4",
     )
+    first_beat = plan.beats[0]
+    thumbnail_path = renderer.extract_thumbnail(
+        source_video=source_video,
+        timestamp=(first_beat.source_start + first_beat.source_end) / 2.0,
+        output_path=output_dir / "thumbnail_frame.jpg",
+    )
 
     return {
         "status": "draft_ready",
@@ -106,6 +112,8 @@ def produce_manifest(
         "plan_path": str(plan_path),
         "narration_path": str(narration_path),
         "draft_path": str(draft_path),
+        "thumbnail_path": str(thumbnail_path),
+        "thumbnail_text_path": str(output_dir / "thumbnail_text.txt"),
         "description_path": str(output_dir / "youtube_description.txt"),
         "attribution_path": str(output_dir / "attribution.txt"),
     }
