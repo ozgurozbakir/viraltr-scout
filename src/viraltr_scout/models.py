@@ -58,6 +58,7 @@ class VideoCandidate:
     transformability_score: float = 0.0
     freshness_score: float = 0.0
     source_confidence_score: float = 0.0
+    channel_affinity_score: float = 0.0
     pre_score: float = 0.0
     asset_score: float = 0.0
 
