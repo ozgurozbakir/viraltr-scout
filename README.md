@@ -98,6 +98,44 @@ Target production format is an original Turkish **45-90 second** story with a
 strong opening, narration, meaningful editing/context and only the source material
 that is actually useful and legally reusable.
 
+
+## Production v0.1
+
+A manifest with `status=ready_for_edit_plan` can now be turned into a first
+production draft without copying the source narration.
+
+The production flow:
+
+1. creates an original Turkish 45-90 second script and edit plan from the
+   semantic understanding + approved highlight ranges
+2. keeps every requested visual beat inside an already approved highlight
+3. creates deterministic CC BY attribution from the source manifest
+4. synthesizes Turkish narration with OpenAI TTS
+5. mutes the original source audio
+6. renders a 9:16 vertical draft with FFmpeg
+7. writes title, description, thumbnail text and attribution files next to the
+   draft
+8. stops before publishing so the result can be reviewed by a human
+
+Example:
+
+```bash
+viraltr-produce --manifest data/studio/<job>/manifest.json
+```
+
+For an older manifest that already has transcript/scenes but predates Channel DNA
+scoring, re-run only the semantic stage first:
+
+```bash
+viraltr-studio-reanalyze --manifest data/studio/<job>/manifest.json
+viraltr-produce --manifest data/studio/<job>/manifest.json
+```
+
+The local worker defaults are tuned for the current low-memory Studio PC:
+`tiny + cpu + int8`. They remain configurable with
+`VIRALTR_WHISPER_MODEL`, `VIRALTR_WHISPER_DEVICE` and
+`VIRALTR_WHISPER_COMPUTE_TYPE`.
+
 ## Trend reuse policy
 
 China trend signals are routed conservatively:
