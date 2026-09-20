@@ -23,6 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--whisper-device", default="auto")
     parser.add_argument("--whisper-compute-type", default="default")
     parser.add_argument("--max-highlights", type=int, default=8)
+    parser.add_argument("--channel-fit-threshold", type=float, default=60.0)
     parser.add_argument(
         "--semantic-provider",
         choices=("auto", "none", "openai"),
@@ -57,6 +58,7 @@ def main() -> None:
         ),
         analyzer=analyzer,
         max_highlights=args.max_highlights,
+        channel_fit_threshold=args.channel_fit_threshold,
     )
 
     try:
@@ -89,6 +91,8 @@ def main() -> None:
                 "transcript_segments": len(manifest.transcript),
                 "scenes": len(manifest.scenes),
                 "highlights": len(manifest.highlights),
+                "channel_category": manifest.understanding.channel_category,
+                "channel_fit_score": manifest.understanding.channel_fit_score,
                 "manifest_path": str(manifest_path),
                 "queue_remaining": queue_remaining,
             },

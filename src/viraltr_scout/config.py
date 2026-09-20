@@ -36,6 +36,7 @@ class Settings:
     youtube_top_n: int
     notify_top_n: int
     notify_threshold: float
+    strong_threshold: float
     finalist_threshold: float
     peertube_instances: tuple[str, ...]
     dry_run: bool = False
@@ -62,8 +63,9 @@ class Settings:
             notify_threshold=_threshold_env(
                 "VIRALTR_NOTIFY_THRESHOLD",
                 "VIRALTR_QUEUE_THRESHOLD",
-                67.0,
+                60.0,
             ),
+            strong_threshold=_float_env("VIRALTR_STRONG_THRESHOLD", 67.0),
             finalist_threshold=_float_env("VIRALTR_FINALIST_THRESHOLD", 72.0),
             peertube_instances=instances,
             dry_run=dry_run,

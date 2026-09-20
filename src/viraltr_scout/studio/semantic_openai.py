@@ -53,7 +53,17 @@ class OpenAITurkishUnderstandingProvider:
                 "Prefer moments that contain a complete idea, reveal, explanation, conflict, "
                 "surprise, strong factual point, or visually/editing-useful beat. "
                 "Avoid selecting filler, greetings, repetition, sponsor reads, and dead air. "
-                "The output is planning metadata, not permission to reuse copyrighted media."
+                "The output is planning metadata, not permission to reuse copyrighted media. "
+                "ViralTR channel DNA: surprising technology, engineering, science, nature, "
+                "real-world events, unusual human skill and true stories. The desired viewer "
+                "reaction is 'I did not know this', 'How is this possible?' or "
+                "'Did this really happen?'. Penalize ordinary corporate interviews, generic "
+                "business advice, routine news, celebrity gossip, context-free comedy and "
+                "content that cannot become an original Turkish 45-90 second story. "
+                "Score channel_fit_score from 0 to 100. "
+                "Each highlight score must be 0 to 10, where 10 is strongest. "
+                "Prefer highlight windows of 8-30 seconds; never return a window longer than "
+                "30 seconds. Select the strongest self-contained moment inside a longer section."
             ),
             "input": (
                 f"Başlık: {title}\n"
@@ -64,8 +74,11 @@ class OpenAITurkishUnderstandingProvider:
                 "SAHNE ARALIKLARI:\n"
                 f"{scene_text}\n\n"
                 "İçeriği anlayıp Türkçe konu, özet, ana noktalar, neden ilginç olduğu, "
-                "özgün Türkçe içerik açıları ve en önemli zaman aralıklarını çıkar."
+                "özgün Türkçe içerik açıları, ViralTR kanal uyumu ve en önemli kısa "
+                "zaman aralıklarını çıkar."
             ),
+            "reasoning": {"effort": "low"},
+            "max_output_tokens": 2200,
             "text": {
                 "format": {
                     "type": "json_schema",
@@ -107,16 +120,12 @@ class OpenAITurkishUnderstandingProvider:
             key_points_tr=_clean_strings(parsed["key_points_tr"]),
             why_interesting_tr=_clean_strings(parsed["why_interesting_tr"]),
             content_angles_tr=_clean_strings(parsed["content_angles_tr"]),
+            channel_category=str(parsed["channel_category"]).strip(),
+            channel_fit_score=_clamp(float(parsed["channel_fit_score"]), 0.0, 100.0),
+            channel_fit_reason_tr=str(parsed["channel_fit_reason_tr"]).strip(),
         )
         highlights = [
-            Highlight(
-                start=max(0.0, float(item["start"])),
-                end=max(0.0, float(item["end"])),
-                score=float(item["score"]),
-                reason_tr=str(item["reason_tr"]).strip(),
-                transcript_excerpt=str(item["transcript_excerpt"]).strip()[:500],
-                semantic=True,
-            )
+            _normalized_highlight(item)
             for item in parsed["highlights"][:max_highlights]
             if float(item["end"]) > float(item["start"])
         ]
@@ -163,6 +172,21 @@ def _schema(max_highlights: int) -> dict[str, Any]:
                 "type": "array",
                 "items": {"type": "string"},
             },
+            "channel_category": {
+                "type": "string",
+                "enum": [
+                    "technology_engineering",
+                    "science_nature",
+                    "human_skill_real_story",
+                    "outside_channel"
+                ]
+            },
+            "channel_fit_score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+            },
+            "channel_fit_reason_tr": {"type": "string"},
             "highlights": {
                 "type": "array",
                 "maxItems": max_highlights,
@@ -192,6 +216,9 @@ def _schema(max_highlights: int) -> dict[str, Any]:
             "key_points_tr",
             "why_interesting_tr",
             "content_angles_tr",
+            "channel_category",
+            "channel_fit_score",
+            "channel_fit_reason_tr",
             "highlights",
         ],
         "additionalProperties": False,
@@ -214,3 +241,28 @@ def _extract_output_text(response: dict[str, Any]) -> str:
 
 def _clean_strings(values: list[Any]) -> list[str]:
     return [str(value).strip() for value in values if str(value).strip()]
+
+
+def _normalized_highlight(item: dict[str, Any]) -> Highlight:
+    start = max(0.0, float(item["start"]))
+    end = max(start, float(item["end"]))
+    if end - start > 30.0:
+        end = start + 30.0
+
+    score = float(item["score"])
+    if 0.0 <= score <= 1.0:
+        score *= 10.0
+    score = _clamp(score, 0.0, 10.0)
+
+    return Highlight(
+        start=round(start, 3),
+        end=round(end, 3),
+        score=round(score, 2),
+        reason_tr=str(item["reason_tr"]).strip(),
+        transcript_excerpt=str(item["transcript_excerpt"]).strip()[:500],
+        semantic=True,
+    )
+
+
+def _clamp(value: float, low: float, high: float) -> float:
+    return max(low, min(high, value))

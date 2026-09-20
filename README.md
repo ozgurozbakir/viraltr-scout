@@ -16,18 +16,19 @@ Three lanes stay separate:
 
 ## Candidate thresholds
 
-The system uses two thresholds:
+The Scout uses three opportunity tiers:
 
-- **67+** — Telegram candidate / PILOT. Worth human review and production
-  feasibility checking.
-- **72+** — FINALIST. Higher-priority candidate.
+- **60+** — ADAY. Enters the candidate/Studio intake pool when license and rights
+  gates are PASS.
+- **67+** — GÜÇLÜ ADAY. Stronger opportunity.
+- **72+** — FINALIST. Higher-priority opportunity.
 
-Lowering the notification threshold does not weaken the license or rights gates.
+Lowering the opportunity threshold never weakens the license or rights gates.
 
 ## Studio v0.1
 
-Rights-cleared 67+ candidates are placed in a persistent Studio queue. Studio is
-source-language agnostic: English, German, French, Chinese, Japanese, Korean and
+Rights-cleared 60+ candidates may be placed in the persistent Studio queue. Studio
+is source-language agnostic: English, German, French, Chinese, Japanese, Korean and
 other languages follow the same flow.
 
 Studio v0.1:
@@ -40,8 +41,11 @@ Studio v0.1:
 6. uses faster-whisper with automatic language detection
 7. stores the original-language transcript with timecodes
 8. creates provisional language-agnostic highlight windows
-9. waits for a pluggable Turkish semantic-analysis provider to turn those
-   provisional windows into Turkish understanding + final highlight reasons
+9. uses Turkish semantic analysis to extract topic, summary, content angles and
+   short 8-30 second highlight candidates
+10. scores **CHANNEL_FIT_SCORE** against the ViralTR channel DNA
+11. only **60+ channel fit** proceeds to edit planning; lower scores are preserved
+    as `not_channel_fit` instead of being deleted
 
 `topic_only` trend signals never enter reusable-media intake. `permission_c`
 signals require explicit permission before that changes.
@@ -74,6 +78,25 @@ existing Studio job.
 If no Turkish semantic provider is configured, completed transcription/scene work
 is preserved with status `needs_semantic_analysis`; it is not discarded or
 pretended to be semantically understood.
+
+## Channel DNA v1
+
+The main channel is intentionally broad enough for discovery but narrow enough to
+build a recognizable identity:
+
+- surprising technology and engineering
+- science and nature
+- unusual real-world events
+- unusual human skill and true stories
+
+The target reaction is: “I didn’t know this”, “How is this possible?” or “Did this
+really happen?”. Routine corporate interviews, generic business advice, ordinary
+news, celebrity gossip and context-free comedy are penalized by the semantic
+channel-fit stage.
+
+Target production format is an original Turkish **45-90 second** story with a
+strong opening, narration, meaningful editing/context and only the source material
+that is actually useful and legally reusable.
 
 ## Trend reuse policy
 

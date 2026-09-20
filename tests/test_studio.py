@@ -105,6 +105,9 @@ class _TurkishAnalyzer:
                 topic_tr="Örnek konu",
                 summary_tr="Kaynak dil Almanca olsa da çıktı Türkçe üretildi.",
                 key_points_tr=["Önemli olay"],
+                channel_category="technology_engineering",
+                channel_fit_score=82.0,
+                channel_fit_reason_tr="Kanalın teknoloji/merak DNA'sına uyuyor.",
             ),
             highlights=[
                 Highlight(
@@ -132,6 +135,7 @@ def test_runner_detects_any_source_language_and_outputs_turkish_manifest(tmp_pat
     assert manifest.status == StudioStatus.READY_FOR_EDIT_PLAN
     assert manifest.understanding.summary_tr.startswith("Kaynak dil Almanca")
     assert manifest.highlights[0].semantic is True
+    assert manifest.understanding.channel_fit_score == 82.0
     assert (tmp_path / manifest.job_id / "manifest.json").exists()
 
 
@@ -172,3 +176,33 @@ def test_studio_queue_is_persistent_and_deduplicated(tmp_path):
 def test_semantic_provider_auto_is_disabled_without_api_key(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     assert _build_analyzer("auto", "gpt-5.6-luna") is None
+
+
+class _OffChannelAnalyzer:
+    def analyze(self, **kwargs) -> UnderstandingResult:
+        return UnderstandingResult(
+            provider="fake-semantic",
+            understanding=TurkishUnderstanding(
+                topic_tr="Kurumsal toplantı",
+                summary_tr="Sıradan kurumsal süreç konuşması.",
+                channel_category="outside_channel",
+                channel_fit_score=35.0,
+                channel_fit_reason_tr="Merak ve görsel hikâye potansiyeli düşük.",
+            ),
+            highlights=[],
+        )
+
+
+def test_channel_fit_below_60_is_kept_but_not_sent_to_edit_plan(tmp_path):
+    manifest = StudioRunner(
+        downloader=_Downloader(),
+        audio_extractor=_Audio(),
+        scene_detector=_Scenes(),
+        transcriber=_GermanTranscript(),
+        analyzer=_OffChannelAnalyzer(),
+        channel_fit_threshold=60.0,
+    ).process(_candidate(), tmp_path)
+
+    assert manifest.status == StudioStatus.NOT_CHANNEL_FIT
+    assert manifest.understanding.channel_fit_score == 35.0
+    assert (tmp_path / manifest.job_id / "manifest.json").exists()

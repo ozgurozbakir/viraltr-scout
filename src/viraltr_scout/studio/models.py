@@ -12,6 +12,7 @@ class StudioStatus(StrEnum):
     TRANSCRIBED = "transcribed"
     NEEDS_SEMANTIC_ANALYSIS = "needs_semantic_analysis"
     READY_FOR_EDIT_PLAN = "ready_for_edit_plan"
+    NOT_CHANNEL_FIT = "not_channel_fit"
     FAILED = "failed"
 
 
@@ -45,6 +46,9 @@ class TurkishUnderstanding:
     key_points_tr: list[str] = field(default_factory=list)
     why_interesting_tr: list[str] = field(default_factory=list)
     content_angles_tr: list[str] = field(default_factory=list)
+    channel_category: str = ""
+    channel_fit_score: float | None = None
+    channel_fit_reason_tr: str = ""
 
 
 @dataclass(slots=True)
