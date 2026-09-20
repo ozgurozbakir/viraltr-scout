@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+
+from .production_models import write_edit_plan
+from .production_openai import OpenAIEditPlanner
+from .render import FFmpegVerticalRenderer
+from .tts_openai import OpenAITurkishTTS
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Create an original Turkish edit plan, narration and vertical draft "
+            "from a READY_FOR_EDIT_PLAN Studio manifest."
+        )
+    )
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--output-dir")
+    parser.add_argument(
+        "--model",
+        default=os.getenv(
+            "VIRALTR_PRODUCTION_MODEL",
+            os.getenv("VIRALTR_SEMANTIC_MODEL", "gpt-5.6-luna"),
+        ),
+    )
+    parser.add_argument(
+        "--tts-model",
+        default=os.getenv("VIRALTR_TTS_MODEL", "gpt-4o-mini-tts"),
+    )
+    parser.add_argument(
+        "--voice",
+        default=os.getenv("VIRALTR_TTS_VOICE", "marin"),
+    )
+    parser.add_argument("--width", type=int, default=720)
+    parser.add_argument("--height", type=int, default=1280)
+    parser.add_argument("--plan-only", action="store_true")
+    return parser
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    manifest_path = Path(args.manifest)
+    output_dir = (
+        Path(args.output_dir)
+        if args.output_dir
+        else manifest_path.parent / "production"
+    )
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    planner = OpenAIEditPlanner(model=args.model)
+    plan = planner.create_plan(manifest_path)
+    plan_path = output_dir / "edit_plan.json"
+    write_edit_plan(plan_path, plan)
+    _write_package_files(output_dir, plan)
+
+    if args.plan_only:
+        print(
+            json.dumps(
+                {
+                    "status": "plan_ready",
+                    "plan_path": str(plan_path),
+                    "beats": len(plan.beats),
+                    "target_duration_seconds": plan.target_duration_seconds,
+                    "title_tr": plan.title_tr,
+                },
+                ensure_ascii=False,
+            )
+        )
+        return
+
+    tts = OpenAITurkishTTS(model=args.tts_model, voice=args.voice)
+    narration_path = tts.synthesize(
+        plan.narration_tr,
+        output_dir / "narration.wav",
+    )
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    source_video = _resolve_source_video(manifest, manifest_path)
+    renderer = FFmpegVerticalRenderer(
+        width=args.width,
+        height=args.height,
+    )
+    draft_path = renderer.render(
+        source_video=source_video,
+        narration_audio=narration_path,
+        plan=plan,
+        output_path=output_dir / "draft_vertical.mp4",
+    )
+
+    print(
+        json.dumps(
+            {
+                "status": "draft_ready",
+                "title_tr": plan.title_tr,
+                "beats": len(plan.beats),
+                "target_duration_seconds": plan.target_duration_seconds,
+                "plan_path": str(plan_path),
+                "narration_path": str(narration_path),
+                "draft_path": str(draft_path),
+                "description_path": str(output_dir / "youtube_description.txt"),
+                "attribution_path": str(output_dir / "attribution.txt"),
+            },
+            ensure_ascii=False,
+        )
+    )
+
+
+def _resolve_source_video(manifest: dict, manifest_path: Path) -> Path:
+    stored = str(manifest.get("video_path") or "").strip()
+    if stored:
+        path = Path(stored)
+        if path.exists():
+            return path
+
+    source_dir = manifest_path.parent / "source"
+    if source_dir.exists():
+        candidates = [
+            path
+            for path in source_dir.iterdir()
+            if path.is_file()
+            and path.suffix.lower()
+            in {".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi"}
+        ]
+        if candidates:
+            candidates.sort(key=lambda item: item.stat().st_size, reverse=True)
+            return candidates[0]
+
+    raise FileNotFoundError(
+        "Could not resolve the downloaded source video from the Studio manifest."
+    )
+
+
+def _write_package_files(output_dir: Path, plan) -> None:
+    (output_dir / "youtube_title.txt").write_text(
+        plan.title_tr.strip() + "\n",
+        encoding="utf-8",
+    )
+    (output_dir / "youtube_description.txt").write_text(
+        plan.description_tr.strip() + "\n",
+        encoding="utf-8",
+    )
+    (output_dir / "thumbnail_text.txt").write_text(
+        plan.thumbnail_text_tr.strip() + "\n",
+        encoding="utf-8",
+    )
+    (output_dir / "attribution.txt").write_text(
+        plan.attribution_text.strip() + "\n",
+        encoding="utf-8",
+    )
+
+
+if __name__ == "__main__":
+    main()
