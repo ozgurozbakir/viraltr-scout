@@ -54,6 +54,23 @@ python -m pip install -e ".[studio]"
 viraltr-studio --db data/viraltr.sqlite3 --work-dir data/studio
 ```
 
+### Scout → local Studio bridge
+
+Each successful Daily Scout run publishes a small private GitHub Actions artifact
+named `studio-queue`. It contains only rights-cleared Studio candidates and
+metadata; source media itself is not uploaded.
+
+On the Studio PC, GitHub CLI authentication is used to fetch the latest successful
+Daily Scout artifact and merge new candidates into the local SQLite queue:
+
+```bash
+viraltr-studio-sync
+viraltr-studio
+```
+
+The import is idempotent: downloading the same feed again does not duplicate an
+existing Studio job.
+
 If no Turkish semantic provider is configured, completed transcription/scene work
 is preserved with status `needs_semantic_analysis`; it is not discarded or
 pretended to be semantically understood.
