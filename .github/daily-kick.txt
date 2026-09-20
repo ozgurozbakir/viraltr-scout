@@ -1,1 +1,1 @@
-2026-09-20 08:03 Europe/Istanbul recovery kick
+manual kick after Channel DNA + Auto Worker merge: 2026-09-20T21:12Z
