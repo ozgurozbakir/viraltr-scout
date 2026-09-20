@@ -136,6 +136,38 @@ The local worker defaults are tuned for the current low-memory Studio PC:
 `VIRALTR_WHISPER_MODEL`, `VIRALTR_WHISPER_DEVICE` and
 `VIRALTR_WHISPER_COMPUTE_TYPE`.
 
+
+## Unattended local worker
+
+The local PC can now run the full non-publishing workflow with one command:
+
+```bash
+viraltr-auto
+```
+
+It:
+
+1. downloads the latest private `studio-queue` artifact from Daily Scout
+2. imports new candidates without duplicates
+3. keeps one Whisper model loaded while processing up to three queued candidates
+4. applies Turkish semantic analysis and the 60-point Channel DNA gate
+5. re-analyzes older manifests that have transcripts but no Channel DNA score
+6. creates up to three new review drafts
+7. skips already-rendered drafts
+8. continues local work even if GitHub sync is temporarily unavailable
+
+For the current Windows Studio PC, `Run-ViralTR-Auto.ps1` performs a fast-forward
+Git update and runs the worker while appending logs to
+`data/logs/viraltr-auto.log`.
+
+`Setup-ViralTR-Daily.ps1` registers a Windows Scheduled Task for **08:00**.
+Daily Scout runs at 07:23 Europe/Istanbul, so this gives the cloud scan time to
+finish. The task uses `StartWhenAvailable`, allowing a missed run to start after
+the PC becomes available.
+
+The unattended worker **does not upload or publish to YouTube**. It stops at a
+local review draft.
+
 ## Trend reuse policy
 
 China trend signals are routed conservatively:
