@@ -147,6 +147,12 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                 if (candidate.final_score or 0.0) >= settings.notify_threshold
             ][: settings.notify_top_n]
 
+            strong_candidates = [
+                candidate
+                for candidate in analyzed
+                if (candidate.final_score or 0.0) >= settings.strong_threshold
+            ]
+
             finalists = [
                 candidate
                 for candidate in analyzed
@@ -191,6 +197,7 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                 "youtube_search_calls": youtube_search_calls,
                 "quota_exhausted": quota_exhausted,
                 "notified": len(notified),
+                "strong_candidates": len(strong_candidates),
                 "finalists": len(finalists),
                 "studio_enqueued": studio_enqueued,
                 "studio_queue_total": studio_queue_total,
@@ -220,8 +227,10 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                     youtube_search_calls=int(summary["youtube_search_calls"]),
                     quota_exhausted=bool(summary["quota_exhausted"]),
                     notified=int(summary["notified"]),
+                    strong_candidates=int(summary["strong_candidates"]),
                     finalists=int(summary["finalists"]),
                     notify_threshold=settings.notify_threshold,
+                    strong_threshold=settings.strong_threshold,
                     finalist_threshold=settings.finalist_threshold,
                     studio_enqueued=int(summary["studio_enqueued"]),
                     studio_queue_total=int(summary["studio_queue_total"]),
@@ -236,6 +245,7 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                     await notifier.send_candidate(
                         candidate,
                         rank,
+                        strong_threshold=settings.strong_threshold,
                         finalist_threshold=settings.finalist_threshold,
                     )
             else:
@@ -246,6 +256,7 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                         format_candidate(
                             candidate,
                             rank,
+                            strong_threshold=settings.strong_threshold,
                             finalist_threshold=settings.finalist_threshold,
                         )
                     )
