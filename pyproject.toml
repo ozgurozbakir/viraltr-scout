@@ -25,6 +25,7 @@ studio = [
 viraltr-scout = "viraltr_scout.__main__:main"
 viraltr-studio = "viraltr_scout.studio.cli:main"
 viraltr-studio-sync = "viraltr_scout.studio.bridge:main"
+viraltr-produce = "viraltr_scout.studio.production_cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/viraltr_scout"]
