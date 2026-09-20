@@ -2,6 +2,7 @@ from pathlib import Path
 
 from viraltr_scout.models import GateDecision, Source, Track, VideoCandidate
 from viraltr_scout.storage.sqlite import SQLiteStore
+from viraltr_scout.studio.cli import _build_analyzer
 from viraltr_scout.studio.eligibility import (
     StudioRoute,
     candidate_studio_eligibility,
@@ -166,3 +167,8 @@ def test_studio_queue_is_persistent_and_deduplicated(tmp_path):
     assert store.studio_job_count(StudioStatus.QUEUED) == 0
     assert store.studio_job_count(StudioStatus.PROCESSING) == 1
     store.close()
+
+
+def test_semantic_provider_auto_is_disabled_without_api_key(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert _build_analyzer("auto", "gpt-5.6-luna") is None

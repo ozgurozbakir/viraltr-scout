@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 from ..storage.sqlite import SQLiteStore
 from .media import FFmpegAudioExtractor, FFmpegSceneDetector, YtDlpDownloader
 from .models import StudioStatus
 from .providers import FasterWhisperTranscriber
+from .semantic_openai import OpenAITurkishUnderstandingProvider
 from .runner import StudioRunner
 
 
@@ -21,6 +23,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--whisper-device", default="auto")
     parser.add_argument("--whisper-compute-type", default="default")
     parser.add_argument("--max-highlights", type=int, default=8)
+    parser.add_argument(
+        "--semantic-provider",
+        choices=("auto", "none", "openai"),
+        default="auto",
+    )
+    parser.add_argument(
+        "--semantic-model",
+        default=os.getenv("VIRALTR_SEMANTIC_MODEL", "gpt-5.6-luna"),
+    )
     return parser
 
 
@@ -33,6 +44,8 @@ def main() -> None:
         print("[studio] queue is empty")
         return
 
+    analyzer = _build_analyzer(args.semantic_provider, args.semantic_model)
+
     runner = StudioRunner(
         downloader=YtDlpDownloader(),
         audio_extractor=FFmpegAudioExtractor(),
@@ -42,7 +55,7 @@ def main() -> None:
             device=args.whisper_device,
             compute_type=args.whisper_compute_type,
         ),
-        analyzer=None,
+        analyzer=analyzer,
         max_highlights=args.max_highlights,
     )
 
@@ -82,6 +95,16 @@ def main() -> None:
             ensure_ascii=False,
         )
     )
+
+
+def _build_analyzer(provider: str, model: str):
+    if provider == "none":
+        return None
+    if provider == "auto" and not os.getenv("OPENAI_API_KEY"):
+        return None
+    if provider in ("auto", "openai"):
+        return OpenAITurkishUnderstandingProvider(model=model)
+    raise ValueError(f"Unsupported semantic provider: {provider}")
 
 
 if __name__ == "__main__":
