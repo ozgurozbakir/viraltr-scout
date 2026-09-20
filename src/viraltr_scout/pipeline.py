@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable
+from pathlib import Path
 
 import httpx
 
@@ -17,6 +18,7 @@ from .notifications.telegram import TelegramNotifier, format_candidate
 from .rights_gate import apply_rights_gate
 from .scoring import calculate_final_score, score_candidate_pre_youtube
 from .storage.sqlite import SQLiteStore
+from .studio.bridge import write_studio_feed
 from .studio.eligibility import candidate_studio_eligibility
 from .studio.models import StudioStatus
 from .trends.base import TrendSignal
@@ -158,11 +160,21 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
             ][:3]
 
             studio_enqueued = 0
+            studio_feed_candidates: list[VideoCandidate] = []
             for candidate in notified:
                 eligibility = candidate_studio_eligibility(candidate)
-                if eligibility.can_download_for_reuse and store.enqueue_studio(candidate):
-                    studio_enqueued += 1
+                if eligibility.can_download_for_reuse:
+                    studio_feed_candidates.append(candidate)
+                    if store.enqueue_studio(candidate):
+                        studio_enqueued += 1
             studio_queue_total = store.studio_job_count(StudioStatus.QUEUED)
+
+            studio_feed_path = Path(settings.db_path).parent / "studio-feed.json"
+            write_studio_feed(
+                studio_feed_path,
+                studio_feed_candidates,
+                notify_threshold=settings.notify_threshold,
+            )
 
             asset_pass_or_review = sum(
                 1
@@ -182,6 +194,7 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                 "finalists": len(finalists),
                 "studio_enqueued": studio_enqueued,
                 "studio_queue_total": studio_queue_total,
+                "studio_feed_candidates": len(studio_feed_candidates),
                 "asset_pass_or_review": asset_pass_or_review,
                 "database_total": store.count(),
                 "trend_signals": len(trend_signals),
