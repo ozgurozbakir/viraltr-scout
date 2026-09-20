@@ -99,6 +99,44 @@ class FFmpegVerticalRenderer:
             raise RuntimeError("FFmpeg did not produce the expected draft video.")
         return output_path
 
+    def extract_thumbnail(
+        self,
+        *,
+        source_video: Path,
+        timestamp: float,
+        output_path: Path,
+    ) -> Path:
+        _require("ffmpeg")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        vf = (
+            f"scale={self.width}:{self.height}:force_original_aspect_ratio=decrease,"
+            f"pad={self.width}:{self.height}:(ow-iw)/2:(oh-ih)/2:color=black"
+        )
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-ss",
+                f"{max(0.0, timestamp):.3f}",
+                "-i",
+                str(source_video),
+                "-frames:v",
+                "1",
+                "-vf",
+                vf,
+                "-q:v",
+                "2",
+                str(output_path),
+            ],
+            check=True,
+        )
+        if not output_path.exists() or output_path.stat().st_size == 0:
+            raise RuntimeError("FFmpeg did not produce the expected thumbnail frame.")
+        return output_path
+
 
 def _require(name: str) -> None:
     if shutil.which(name) is None:
