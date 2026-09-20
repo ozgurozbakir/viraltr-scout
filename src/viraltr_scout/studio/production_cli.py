@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 from .production_models import write_edit_plan
 from .production_openai import OpenAIEditPlanner
@@ -41,38 +42,44 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> None:
-    args = build_parser().parse_args()
-    manifest_path = Path(args.manifest)
-    output_dir = (
-        Path(args.output_dir)
-        if args.output_dir
-        else manifest_path.parent / "production"
-    )
+def produce_manifest(
+    manifest_path: Path,
+    *,
+    output_dir: Path | None = None,
+    model: str | None = None,
+    tts_model: str | None = None,
+    voice: str | None = None,
+    width: int = 720,
+    height: int = 1280,
+    plan_only: bool = False,
+) -> dict[str, Any]:
+    manifest_path = Path(manifest_path)
+    output_dir = output_dir or manifest_path.parent / "production"
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    planner = OpenAIEditPlanner(model=args.model)
+    model = model or os.getenv(
+        "VIRALTR_PRODUCTION_MODEL",
+        os.getenv("VIRALTR_SEMANTIC_MODEL", "gpt-5.6-luna"),
+    )
+    tts_model = tts_model or os.getenv("VIRALTR_TTS_MODEL", "gpt-4o-mini-tts")
+    voice = voice or os.getenv("VIRALTR_TTS_VOICE", "marin")
+
+    planner = OpenAIEditPlanner(model=model)
     plan = planner.create_plan(manifest_path)
     plan_path = output_dir / "edit_plan.json"
     write_edit_plan(plan_path, plan)
     _write_package_files(output_dir, plan)
 
-    if args.plan_only:
-        print(
-            json.dumps(
-                {
-                    "status": "plan_ready",
-                    "plan_path": str(plan_path),
-                    "beats": len(plan.beats),
-                    "target_duration_seconds": plan.target_duration_seconds,
-                    "title_tr": plan.title_tr,
-                },
-                ensure_ascii=False,
-            )
-        )
-        return
+    if plan_only:
+        return {
+            "status": "plan_ready",
+            "plan_path": str(plan_path),
+            "beats": len(plan.beats),
+            "target_duration_seconds": plan.target_duration_seconds,
+            "title_tr": plan.title_tr,
+        }
 
-    tts = OpenAITurkishTTS(model=args.tts_model, voice=args.voice)
+    tts = OpenAITurkishTTS(model=tts_model, voice=voice)
     narration_path = tts.synthesize(
         plan.narration_tr,
         output_dir / "narration.wav",
@@ -81,8 +88,8 @@ def main() -> None:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     source_video = _resolve_source_video(manifest, manifest_path)
     renderer = FFmpegVerticalRenderer(
-        width=args.width,
-        height=args.height,
+        width=width,
+        height=height,
     )
     draft_path = renderer.render(
         source_video=source_video,
@@ -91,22 +98,32 @@ def main() -> None:
         output_path=output_dir / "draft_vertical.mp4",
     )
 
-    print(
-        json.dumps(
-            {
-                "status": "draft_ready",
-                "title_tr": plan.title_tr,
-                "beats": len(plan.beats),
-                "target_duration_seconds": plan.target_duration_seconds,
-                "plan_path": str(plan_path),
-                "narration_path": str(narration_path),
-                "draft_path": str(draft_path),
-                "description_path": str(output_dir / "youtube_description.txt"),
-                "attribution_path": str(output_dir / "attribution.txt"),
-            },
-            ensure_ascii=False,
-        )
+    return {
+        "status": "draft_ready",
+        "title_tr": plan.title_tr,
+        "beats": len(plan.beats),
+        "target_duration_seconds": plan.target_duration_seconds,
+        "plan_path": str(plan_path),
+        "narration_path": str(narration_path),
+        "draft_path": str(draft_path),
+        "description_path": str(output_dir / "youtube_description.txt"),
+        "attribution_path": str(output_dir / "attribution.txt"),
+    }
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    result = produce_manifest(
+        Path(args.manifest),
+        output_dir=Path(args.output_dir) if args.output_dir else None,
+        model=args.model,
+        tts_model=args.tts_model,
+        voice=args.voice,
+        width=args.width,
+        height=args.height,
+        plan_only=args.plan_only,
     )
+    print(json.dumps(result, ensure_ascii=False))
 
 
 def _resolve_source_video(manifest: dict, manifest_path: Path) -> Path:
