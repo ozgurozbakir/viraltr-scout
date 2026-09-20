@@ -161,10 +161,9 @@ def run_auto(
     if not do_produce or not os.getenv("OPENAI_API_KEY"):
         return summary
 
-    production_count = 0
+    production_attempts = 0
+    reanalysis_attempts = 0
     for manifest_path in _manifest_paths(work_dir):
-        if production_count >= max(0, max_productions):
-            break
 
         try:
             data = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -173,6 +172,9 @@ def run_auto(
             fit_score = understanding.get("channel_fit_score")
 
             if status in {"needs_semantic_analysis", "ready_for_edit_plan"} and fit_score is None:
+                if reanalysis_attempts >= max(0, max_productions):
+                    continue
+                reanalysis_attempts += 1
                 result = reanalyze_manifest(
                     manifest_path,
                     channel_fit_threshold=channel_fit_threshold,
@@ -190,12 +192,14 @@ def run_auto(
             if draft_path.exists() and draft_path.stat().st_size > 0:
                 continue
 
+            if production_attempts >= max(0, max_productions):
+                break
+            production_attempts += 1
             result = produce_manifest(
                 manifest_path,
                 model=production_model,
             )
             summary["produced"].append(result)
-            production_count += 1
         except Exception as exc:
             summary["production_errors"].append(
                 {
