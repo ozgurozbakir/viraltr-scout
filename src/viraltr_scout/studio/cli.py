@@ -19,9 +19,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--db", default="data/viraltr.sqlite3")
     parser.add_argument("--work-dir", default="data/studio")
-    parser.add_argument("--whisper-model", default="small")
-    parser.add_argument("--whisper-device", default="auto")
-    parser.add_argument("--whisper-compute-type", default="default")
+    parser.add_argument("--whisper-model", default=os.getenv("VIRALTR_WHISPER_MODEL", "tiny"))
+    parser.add_argument("--whisper-device", default=os.getenv("VIRALTR_WHISPER_DEVICE", "cpu"))
+    parser.add_argument("--whisper-compute-type", default=os.getenv("VIRALTR_WHISPER_COMPUTE_TYPE", "int8"))
     parser.add_argument("--max-highlights", type=int, default=8)
     parser.add_argument("--channel-fit-threshold", type=float, default=60.0)
     parser.add_argument(
