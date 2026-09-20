@@ -46,3 +46,11 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           VIRALTR_DB_PATH: data/viraltr.sqlite3
         run: viraltr-scout
+
+      - name: Upload Studio queue
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-queue
+          path: data/studio-feed.json
+          if-no-files-found: error
+          retention-days: 7
