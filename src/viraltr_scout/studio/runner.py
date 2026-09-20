@@ -20,6 +20,7 @@ class StudioRunner:
         transcriber: TranscriptProvider,
         analyzer: TurkishUnderstandingProvider | None = None,
         max_highlights: int = 8,
+        channel_fit_threshold: float = 60.0,
     ):
         self.downloader = downloader
         self.audio_extractor = audio_extractor
@@ -27,6 +28,7 @@ class StudioRunner:
         self.transcriber = transcriber
         self.analyzer = analyzer
         self.max_highlights = max(1, max_highlights)
+        self.channel_fit_threshold = float(channel_fit_threshold)
 
     def process(self, candidate: VideoCandidate, work_root: Path) -> StudioManifest:
         eligibility = candidate_studio_eligibility(candidate)
@@ -88,7 +90,11 @@ class StudioRunner:
             manifest.understanding_provider = result.provider
             manifest.understanding = result.understanding
             manifest.highlights = result.highlights[: self.max_highlights]
-            manifest.status = StudioStatus.READY_FOR_EDIT_PLAN
+            fit_score = manifest.understanding.channel_fit_score
+            if fit_score is not None and fit_score < self.channel_fit_threshold:
+                manifest.status = StudioStatus.NOT_CHANNEL_FIT
+            else:
+                manifest.status = StudioStatus.READY_FOR_EDIT_PLAN
             write_manifest(manifest_path, manifest)
             return manifest
         except Exception as exc:
