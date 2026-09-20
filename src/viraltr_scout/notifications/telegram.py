@@ -19,12 +19,14 @@ class TelegramNotifier:
         candidate: VideoCandidate,
         rank: int,
         *,
+        strong_threshold: float,
         finalist_threshold: float,
     ) -> None:
         await self._send(
             format_candidate(
                 candidate,
                 rank,
+                strong_threshold=strong_threshold,
                 finalist_threshold=finalist_threshold,
             ),
             source_url=candidate.source_url,
@@ -39,8 +41,10 @@ class TelegramNotifier:
         youtube_search_calls: int,
         quota_exhausted: bool,
         notified: int,
+        strong_candidates: int,
         finalists: int,
         notify_threshold: float,
+        strong_threshold: float,
         finalist_threshold: float,
         studio_enqueued: int,
         studio_queue_total: int,
@@ -61,7 +65,8 @@ class TelegramNotifier:
             f"YouTube TR analiz edilen: {youtube_analyzed}\n"
             f"YouTube search çağrısı: {youtube_search_calls}\n"
             f"YouTube kota durumu: {quota_text}\n"
-            f"{notify_threshold:.0f}+ Telegram adayı: {notified}\n"
+            f"{notify_threshold:.0f}+ aday: {notified}\n"
+            f"{strong_threshold:.0f}+ güçlü aday: {strong_candidates}\n"
             f"{finalist_threshold:.0f}+ finalist: {finalists}\n"
             f"Studio yeni kuyruk: {studio_enqueued}\n"
             f"Studio bekleyen toplam: {studio_queue_total}\n"
@@ -123,6 +128,7 @@ def format_candidate(
     candidate: VideoCandidate,
     rank: int,
     *,
+    strong_threshold: float,
     finalist_threshold: float,
 ) -> str:
     title = html.escape(candidate.title)
@@ -131,7 +137,12 @@ def format_candidate(
     views = candidate.views_all_time or 0
     final = candidate.final_score or 0.0
     gap = candidate.turkey_gap_score or 0.0
-    status = "FINALIST" if final >= finalist_threshold else "PİLOT"
+    if final >= finalist_threshold:
+        status = "FINALIST"
+    elif final >= strong_threshold:
+        status = "GÜÇLÜ ADAY"
+    else:
+        status = "ADAY"
 
     return (
         f"🔥 <b>ViralTR Scout — #{rank} — {status}</b>\n\n"
