@@ -3,10 +3,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from ..storage.sqlite import SQLiteStore
+from .run_lock import DEFAULT_STALE_SECONDS, RunLock, RunLockBusy
 from .bridge import DEFAULT_REPO, sync_latest_artifact
 from .media import FFmpegAudioExtractor, FFmpegSceneDetector, YtDlpDownloader
 from .models import StudioStatus
@@ -15,6 +17,12 @@ from .providers import FasterWhisperTranscriber
 from .reanalyze_cli import reanalyze_manifest
 from .runner import StudioRunner
 from .semantic_openai import OpenAITurkishUnderstandingProvider
+
+
+# Paid stages (semantic re-analysis, production) are retried at most this many
+# times per manifest across daily runs.
+MAX_FAILED_ATTEMPTS = 2
+ATTEMPTS_FILENAME = "auto_attempts.json"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,6 +67,10 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def default_lock_path(work_dir: Path) -> Path:
+    return Path(work_dir).parent / "viraltr-auto.lock"
+
+
 def run_auto(
     *,
     repo: str,
@@ -75,15 +87,68 @@ def run_auto(
     production_model: str = "gpt-5.6-luna",
     do_sync: bool = True,
     do_produce: bool = True,
+    lock_path: Path | None = None,
+    stale_processing_seconds: float = DEFAULT_STALE_SECONDS,
+    max_failed_attempts: int = MAX_FAILED_ATTEMPTS,
+) -> dict[str, Any]:
+    lock = RunLock(lock_path or default_lock_path(work_dir))
+    try:
+        lock.acquire()
+    except RunLockBusy as exc:
+        # Never run two workers at once: they would double-process and double-pay.
+        return {"skipped": True, "reason": str(exc)}
+    try:
+        return _run_auto_locked(
+            repo=repo,
+            db_path=db_path,
+            work_dir=work_dir,
+            inbox_dir=inbox_dir,
+            max_jobs=max_jobs,
+            max_productions=max_productions,
+            channel_fit_threshold=channel_fit_threshold,
+            whisper_model=whisper_model,
+            whisper_device=whisper_device,
+            whisper_compute_type=whisper_compute_type,
+            semantic_model=semantic_model,
+            production_model=production_model,
+            do_sync=do_sync,
+            do_produce=do_produce,
+            stale_processing_seconds=stale_processing_seconds,
+            max_failed_attempts=max_failed_attempts,
+        )
+    finally:
+        lock.release()
+
+
+def _run_auto_locked(
+    *,
+    repo: str,
+    db_path: Path,
+    work_dir: Path,
+    inbox_dir: Path,
+    max_jobs: int,
+    max_productions: int,
+    channel_fit_threshold: float,
+    whisper_model: str,
+    whisper_device: str,
+    whisper_compute_type: str,
+    semantic_model: str,
+    production_model: str,
+    do_sync: bool,
+    do_produce: bool,
+    stale_processing_seconds: float,
+    max_failed_attempts: int,
 ) -> dict[str, Any]:
     summary: dict[str, Any] = {
         "sync": None,
         "sync_error": None,
+        "stale_recovered": None,
         "processed": [],
         "processing_errors": [],
         "reanalyzed": [],
         "produced": [],
         "production_errors": [],
+        "skipped_after_failures": [],
     }
 
     if do_sync:
@@ -100,6 +165,9 @@ def run_auto(
     store = SQLiteStore(str(db_path))
     runner: StudioRunner | None = None
     try:
+        summary["stale_recovered"] = store.recover_stale_processing(
+            older_than_seconds=stale_processing_seconds,
+        )
         for _ in range(max(0, max_jobs)):
             candidate = store.claim_next_studio_candidate()
             if candidate is None:
@@ -164,7 +232,7 @@ def run_auto(
     production_attempts = 0
     reanalysis_attempts = 0
     for manifest_path in _manifest_paths(work_dir):
-
+        stage = "read"
         try:
             data = json.loads(manifest_path.read_text(encoding="utf-8"))
             status = str(data.get("status") or "")
@@ -172,6 +240,12 @@ def run_auto(
             fit_score = understanding.get("channel_fit_score")
 
             if status in {"needs_semantic_analysis", "ready_for_edit_plan"} and fit_score is None:
+                stage = "semantic"
+                if _failures(manifest_path, stage) >= max_failed_attempts:
+                    summary["skipped_after_failures"].append(
+                        {"manifest_path": str(manifest_path), "stage": stage}
+                    )
+                    continue
                 if reanalysis_attempts >= max(0, max_productions):
                     continue
                 reanalysis_attempts += 1
@@ -192,6 +266,12 @@ def run_auto(
             if draft_path.exists() and draft_path.stat().st_size > 0:
                 continue
 
+            stage = "production"
+            if _failures(manifest_path, stage) >= max_failed_attempts:
+                summary["skipped_after_failures"].append(
+                    {"manifest_path": str(manifest_path), "stage": stage}
+                )
+                continue
             if production_attempts >= max(0, max_productions):
                 break
             production_attempts += 1
@@ -201,14 +281,58 @@ def run_auto(
             )
             summary["produced"].append(result)
         except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            if stage in {"semantic", "production"}:
+                _record_failure(manifest_path, stage, error)
             summary["production_errors"].append(
                 {
                     "manifest_path": str(manifest_path),
-                    "error": f"{type(exc).__name__}: {exc}",
+                    "stage": stage,
+                    "error": error,
                 }
             )
 
     return summary
+
+
+def _attempts_path(manifest_path: Path) -> Path:
+    return manifest_path.parent / ATTEMPTS_FILENAME
+
+
+def _load_attempts(manifest_path: Path) -> dict[str, Any]:
+    path = _attempts_path(manifest_path)
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _failures(manifest_path: Path, stage: str) -> int:
+    entry = _load_attempts(manifest_path).get(stage) or {}
+    try:
+        return int(entry.get("failures", 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _record_failure(manifest_path: Path, stage: str, error: str) -> None:
+    """Persist paid-stage failures so the daily worker stops retrying after a limit.
+
+    Delete the attempts file to allow another try after fixing the cause.
+    """
+    data = _load_attempts(manifest_path)
+    entry = data.get(stage) if isinstance(data.get(stage), dict) else {}
+    entry["failures"] = int(entry.get("failures", 0)) + 1
+    entry["last_error"] = error[:1000]
+    entry["last_failed_at"] = datetime.now(timezone.utc).isoformat()
+    data[stage] = entry
+    _attempts_path(manifest_path).write_text(
+        json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
 
 
 def _manifest_paths(work_dir: Path) -> list[Path]:

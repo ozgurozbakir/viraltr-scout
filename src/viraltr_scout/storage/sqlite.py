@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS studio_jobs (
 """
 
 
+_STALE_MARKER = "Stale processing recovered"
+
+
 class SQLiteStore:
     def __init__(self, path: str):
         self.path = path
@@ -252,6 +255,55 @@ class SQLiteStore:
             ),
         )
         self.connection.commit()
+
+    def recover_stale_processing(self, *, older_than_seconds: float) -> dict[str, int]:
+        """Release jobs left in PROCESSING by a killed or crashed worker.
+
+        A job is requeued once; if it gets stuck again it is marked FAILED so a
+        source that repeatedly kills the worker cannot loop forever.
+        """
+        cutoff = datetime.fromtimestamp(
+            datetime.now(timezone.utc).timestamp() - older_than_seconds,
+            timezone.utc,
+        ).isoformat()
+        now = datetime.now(timezone.utc).isoformat()
+        rows = self.connection.execute(
+            """
+            SELECT source, external_id, error
+            FROM studio_jobs
+            WHERE status = ? AND updated_at < ?
+            """,
+            (StudioStatus.PROCESSING.value, cutoff),
+        ).fetchall()
+
+        requeued = 0
+        failed = 0
+        for source, external_id, error in rows:
+            if (error or "").startswith(_STALE_MARKER):
+                status = StudioStatus.FAILED
+                message = f"{_STALE_MARKER} twice; giving up."
+                failed += 1
+            else:
+                status = StudioStatus.QUEUED
+                message = f"{_STALE_MARKER} once; requeued."
+                requeued += 1
+            self.connection.execute(
+                """
+                UPDATE studio_jobs
+                SET status = ?, error = ?, updated_at = ?
+                WHERE source = ? AND external_id = ? AND status = ?
+                """,
+                (
+                    status.value,
+                    message,
+                    now,
+                    source,
+                    external_id,
+                    StudioStatus.PROCESSING.value,
+                ),
+            )
+        self.connection.commit()
+        return {"requeued": requeued, "failed": failed}
 
     def count(self) -> int:
         row = self.connection.execute("SELECT COUNT(*) FROM candidates").fetchone()

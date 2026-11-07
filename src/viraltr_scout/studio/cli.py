@@ -10,6 +10,7 @@ from .media import FFmpegAudioExtractor, FFmpegSceneDetector, YtDlpDownloader
 from .models import StudioStatus
 from .providers import FasterWhisperTranscriber
 from .semantic_openai import OpenAITurkishUnderstandingProvider
+from .run_lock import RunLock, RunLockBusy
 from .runner import StudioRunner
 
 
@@ -38,6 +39,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
+    # Shares the auto worker's lock so a manual run never overlaps the scheduled one.
+    lock = RunLock(Path(args.work_dir).parent / "viraltr-auto.lock")
+    try:
+        lock.acquire()
+    except RunLockBusy as exc:
+        print(f"[studio] skipped: {exc}")
+        return
+    try:
+        _process_one(args)
+    finally:
+        lock.release()
+
+
+def _process_one(args) -> None:
     store = SQLiteStore(args.db)
     candidate = store.claim_next_studio_candidate()
     if candidate is None:
