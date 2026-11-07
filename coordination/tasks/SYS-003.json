@@ -1,0 +1,35 @@
+{
+  "id": "SYS-003",
+  "title": "Yerel görev koordinasyon çekirdeği",
+  "owner": "Atlas",
+  "status": "REVIEW_REQUIRED",
+  "revision": 3,
+  "created_at": "2026-11-07T21:12:15+03:00",
+  "updated_at": "2026-11-07T18:28:06.871944+00:00",
+  "acceptance_criteria": [
+    "Görev JSON doğrulama ve boyut sınırı",
+    "Revizyon ve tek iş sahibi kontrolü",
+    "Windows/POSIX süreç kilidi ve çökme sonrası kilidin bırakılması",
+    "Görev sonucu REVIEW_REQUIRED; otomatik onay yok",
+    "Sentetik eşzamanlı claim ve hata testleri"
+  ],
+  "history": [
+    {
+      "date": "2026-11-07T21:12:15+03:00",
+      "actor": "Atlas",
+      "event": "Özgür projeye başlayın talimatıyla yerel altyapı geliştirmesi başlatıldı. Tek dosya sahibi ve ayrı inceleme kullanılacak."
+    },
+    {
+      "date": "2026-11-07T18:28:06.856337+00:00",
+      "actor": "Atlas",
+      "event": "Manual task adopted"
+    },
+    {
+      "date": "2026-11-07T18:28:06.871944+00:00",
+      "actor": "Atlas",
+      "event": "Submitted REVIEW_REQUIRED: reports/SYS-003-89065a5c19724298a0fb99771eb43da3-3.md"
+    }
+  ],
+  "execution_id": "89065a5c19724298a0fb99771eb43da3",
+  "report_path": "reports/SYS-003-89065a5c19724298a0fb99771eb43da3-3.md"
+}

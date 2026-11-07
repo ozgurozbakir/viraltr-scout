@@ -1,0 +1,35 @@
+{
+  "id": "SYS-004",
+  "title": "Compact Storage sıkıştırılmış arşiv katmanı",
+  "owner": "Vega",
+  "status": "REVIEW_REQUIRED",
+  "revision": 3,
+  "created_at": "2026-11-07T21:12:15+03:00",
+  "updated_at": "2026-11-07T18:35:46.161431+00:00",
+  "acceptance_criteria": [
+    "Standart kütüphane; yeni paket yok",
+    "JSONL.GZ akış ve ZIP tek üye okuma",
+    "SHA-256 manifest ve mevcut hedefe yazmayı reddetme",
+    "Bozulma ve boyut sınırı testleri",
+    "Yalnızca kendisine ayrılan compact.py ve test_compact.py dosyalarını yazma"
+  ],
+  "history": [
+    {
+      "date": "2026-11-07T21:12:15+03:00",
+      "actor": "Atlas",
+      "event": "Özgür projeye başlayın talimatıyla yerel altyapı geliştirmesi başlatıldı. Tek dosya sahibi ve ayrı inceleme kullanılacak."
+    },
+    {
+      "date": "2026-11-07T18:34:18.104535+00:00",
+      "actor": "Vega",
+      "event": "Manual task adopted"
+    },
+    {
+      "date": "2026-11-07T18:35:46.161431+00:00",
+      "actor": "Vega",
+      "event": "Submitted REVIEW_REQUIRED: reports/SYS-004-a1ad6f6fa8b14f7fb7ed8d6963157b89-3.md"
+    }
+  ],
+  "execution_id": "a1ad6f6fa8b14f7fb7ed8d6963157b89",
+  "report_path": "reports/SYS-004-a1ad6f6fa8b14f7fb7ed8d6963157b89-3.md"
+}

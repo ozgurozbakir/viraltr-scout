@@ -1,0 +1,105 @@
+{
+  "id": "SYS-002-publication",
+  "granted_by": "Özgür",
+  "recorded_by": "Atlas",
+  "recorded_at": "2026-11-07T21:01:04+03:00",
+  "source": "Bu sohbette Atlas altı dosyanın yalnızca coordination/sys-002 dalına yayımını sordu; Özgür yanıtı: işlemlere başlayalım",
+  "scope": {
+    "repository": "ozgurozbakir/viraltr-scout",
+    "branch": "coordination/sys-002",
+    "base_commit": "2b767c0e4e738190c56551076fbcce7642a61714",
+    "file_count": 6,
+    "total_bytes": 23932,
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "bytes": 1666,
+        "sha256": "91ce5ba96a432847d04ef79e858248913597a5158aae738f269f9ad1d76d7bce"
+      },
+      {
+        "path": "coordination/README.md",
+        "bytes": 2431,
+        "sha256": "3998e7dbda08eeaa9b149c62c65756d5941a46aeae53e0040b7b52339a696c94"
+      },
+      {
+        "path": "coordination/STATUS.md",
+        "bytes": 1683,
+        "sha256": "c5c8eb2543958e22a874ae69a1a65ce6ee7e9720772bafbf07a0c4d124ded541"
+      },
+      {
+        "path": "coordination/reports/README.md",
+        "bytes": 506,
+        "sha256": "56fa588ca13fafafa8c6d25451274c374973089444ed07dc270c466ff0c0d74e"
+      },
+      {
+        "path": "coordination/tasks/SYS-002.json",
+        "bytes": 5825,
+        "sha256": "bb97cb705b0993d5c4800f670f3f24d477c033d8bbffaffffe516f1e0e234955"
+      },
+      {
+        "path": "coordination/reports/SYS-002.md",
+        "bytes": 11821,
+        "sha256": "46558e6ee60bdce09a2806252f6062c4ac30c3235f529e6c4fd6730c89297d8a"
+      }
+    ]
+  },
+  "excluded": [
+    "main değişikliği",
+    "workflow değişikliği",
+    "PR veya merge",
+    "force push",
+    "ek dosya yayımı",
+    "Nova yazma testi",
+    "video/medya işlemleri",
+    "yeni servis"
+  ],
+  "vega_review": "PASS içerik/kapsam; teknik sınırlar SYS-002-vega-review.md içinde açık",
+  "status": "GRANTED_FOR_PUBLICATION_ONLY",
+  "publication_result": {
+    "recorded_at": "2026-11-07T21:04:04+03:00",
+    "commit": "36fb1940a1267c50e9059655c5938a2a8b82a3eb",
+    "tree": "b16b230639845f3d665d12f8c0cce0eb75633365",
+    "branch": "coordination/sys-002",
+    "verification": "SIX_FILES_EXACT_MATCH",
+    "main_unchanged": true,
+    "base_commit": "2b767c0e4e738190c56551076fbcce7642a61714",
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "sha256": "91ce5ba96a432847d04ef79e858248913597a5158aae738f269f9ad1d76d7bce",
+        "bytes": 1666,
+        "git_blob": "b7de7473efec7a64d3fb9a8c9db1b208701c1374"
+      },
+      {
+        "path": "coordination/README.md",
+        "sha256": "3998e7dbda08eeaa9b149c62c65756d5941a46aeae53e0040b7b52339a696c94",
+        "bytes": 2431,
+        "git_blob": "32b7d0cdef3a5bf5b07a42e71ae89239609d604e"
+      },
+      {
+        "path": "coordination/STATUS.md",
+        "sha256": "c5c8eb2543958e22a874ae69a1a65ce6ee7e9720772bafbf07a0c4d124ded541",
+        "bytes": 1683,
+        "git_blob": "2213d7a15b6f530c374da86f36f20e81e59abd9c"
+      },
+      {
+        "path": "coordination/reports/README.md",
+        "sha256": "56fa588ca13fafafa8c6d25451274c374973089444ed07dc270c466ff0c0d74e",
+        "bytes": 506,
+        "git_blob": "cf96f9637badd8bfebd933d47a010d278f4e7c78"
+      },
+      {
+        "path": "coordination/tasks/SYS-002.json",
+        "sha256": "bb97cb705b0993d5c4800f670f3f24d477c033d8bbffaffffe516f1e0e234955",
+        "bytes": 5825,
+        "git_blob": "b11009d11b1b9be0010bca07ccb6b950fb7ba845"
+      },
+      {
+        "path": "coordination/reports/SYS-002.md",
+        "sha256": "46558e6ee60bdce09a2806252f6062c4ac30c3235f529e6c4fd6730c89297d8a",
+        "bytes": 11821,
+        "git_blob": "69a6edeaefd610a8794eba617a5443e299554dd7"
+      }
+    ]
+  }
+}
