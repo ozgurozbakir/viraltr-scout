@@ -10,6 +10,11 @@ from .models import Highlight, SceneSegment, TranscriptSegment, TurkishUnderstan
 from .providers import UnderstandingResult
 
 
+# ~60k characters is roughly 15k input tokens: enough for a 45-60 minute talk,
+# while a multi-hour upload cannot silently multiply the semantic-analysis cost.
+DEFAULT_MAX_TRANSCRIPT_CHARS = 60_000
+
+
 class OpenAITurkishUnderstandingProvider:
     """Cloud semantic analysis for multilingual transcripts, with Turkish output."""
 
@@ -138,14 +143,38 @@ class OpenAITurkishUnderstandingProvider:
         )
 
 
-def _format_transcript(segments: list[TranscriptSegment]) -> str:
+def _max_transcript_chars() -> int:
+    value = os.getenv("VIRALTR_SEMANTIC_MAX_TRANSCRIPT_CHARS")
+    try:
+        return max(1000, int(value)) if value else DEFAULT_MAX_TRANSCRIPT_CHARS
+    except ValueError:
+        return DEFAULT_MAX_TRANSCRIPT_CHARS
+
+
+def _format_transcript(
+    segments: list[TranscriptSegment],
+    *,
+    max_chars: int | None = None,
+) -> str:
+    """Timestamped transcript, capped so a very long source cannot blow up token cost."""
     if not segments:
         return "(transkript yok)"
-    return "\n".join(
-        f"[{item.start:.2f}-{item.end:.2f}] {item.text}"
-        for item in segments
-        if item.text.strip()
-    )
+    limit = max_chars if max_chars is not None else _max_transcript_chars()
+    lines: list[str] = []
+    used = 0
+    for item in segments:
+        if not item.text.strip():
+            continue
+        line = f"[{item.start:.2f}-{item.end:.2f}] {item.text}"
+        if lines and used + len(line) + 1 > limit:
+            lines.append(
+                f"(transkript maliyet sınırı nedeniyle {item.start:.2f} sn sonrası "
+                "gönderilmedi; highlight'ları yalnızca yukarıdaki aralıktan seç)"
+            )
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return "\n".join(lines)
 
 
 def _format_scenes(scenes: list[SceneSegment]) -> str:

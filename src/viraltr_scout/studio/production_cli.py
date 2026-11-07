@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from .production_models import write_edit_plan
+from .production_models import EditPlan, read_edit_plan, write_edit_plan
 from .production_openai import OpenAIEditPlanner
 from .render import FFmpegVerticalRenderer
 from .tts_openai import OpenAITurkishTTS
@@ -64,29 +64,35 @@ def produce_manifest(
     tts_model = tts_model or os.getenv("VIRALTR_TTS_MODEL", "gpt-4o-mini-tts")
     voice = voice or os.getenv("VIRALTR_TTS_VOICE", "marin")
 
-    planner = OpenAIEditPlanner(model=model)
-    plan = planner.create_plan(manifest_path)
     plan_path = output_dir / "edit_plan.json"
-    write_edit_plan(plan_path, plan)
+    plan = _reusable_plan(plan_path)
+    plan_reused = plan is not None
+    if plan is None:
+        planner = OpenAIEditPlanner(model=model)
+        plan = planner.create_plan(manifest_path)
+        write_edit_plan(plan_path, plan)
     _write_package_files(output_dir, plan)
 
     if plan_only:
         return {
             "status": "plan_ready",
             "plan_path": str(plan_path),
+            "plan_reused": plan_reused,
             "beats": len(plan.beats),
             "target_duration_seconds": plan.target_duration_seconds,
             "title_tr": plan.title_tr,
         }
 
-    tts = OpenAITurkishTTS(model=tts_model, voice=voice)
-    narration_path = tts.synthesize(
-        plan.narration_tr,
-        output_dir / "narration.wav",
-    )
-
+    # Resolve local media before paying for TTS so a missing source fails for free.
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     source_video = _resolve_source_video(manifest, manifest_path)
+
+    narration_path = output_dir / "narration.wav"
+    narration_reused = _usable_file(narration_path) and plan_reused
+    if not narration_reused:
+        tts = OpenAITurkishTTS(model=tts_model, voice=voice)
+        narration_path = tts.synthesize(plan.narration_tr, narration_path)
+
     renderer = FFmpegVerticalRenderer(
         width=width,
         height=height,
@@ -106,6 +112,8 @@ def produce_manifest(
 
     return {
         "status": "draft_ready",
+        "plan_reused": plan_reused,
+        "narration_reused": narration_reused,
         "title_tr": plan.title_tr,
         "beats": len(plan.beats),
         "target_duration_seconds": plan.target_duration_seconds,
@@ -157,6 +165,23 @@ def _resolve_source_video(manifest: dict, manifest_path: Path) -> Path:
     raise FileNotFoundError(
         "Could not resolve the downloaded source video from the Studio manifest."
     )
+
+
+def _reusable_plan(plan_path: Path) -> EditPlan | None:
+    """Return an already-paid-for edit plan so a retry does not call the planner again."""
+    if not _usable_file(plan_path):
+        return None
+    try:
+        plan = read_edit_plan(plan_path)
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    if not plan.beats or not plan.narration_tr.strip():
+        return None
+    return plan
+
+
+def _usable_file(path: Path) -> bool:
+    return path.is_file() and path.stat().st_size > 0
 
 
 def _write_package_files(output_dir: Path, plan) -> None:

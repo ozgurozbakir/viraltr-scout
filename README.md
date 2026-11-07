@@ -156,14 +156,32 @@ It:
 7. skips already-rendered drafts
 8. continues local work even if GitHub sync is temporarily unavailable
 
+Safety and cost controls:
+
+- **Run lock** — `data/viraltr-auto.lock` lets only one local worker
+  (`viraltr-auto` or `viraltr-studio`) run at a time; a second one exits without
+  doing anything. A lock older than 6 hours is treated as left by a killed run.
+- **Stuck jobs** — a job left in `processing` for more than 6 hours (killed or
+  crashed worker) is requeued once; if it gets stuck again it is marked `failed`.
+- **Paid retries** — semantic re-analysis and production each get at most 2
+  failed attempts per manifest, recorded in `data/studio/<job>/auto_attempts.json`.
+  Delete that file to allow another try after fixing the cause.
+- **No double payment** — an existing `production/edit_plan.json` (and its
+  `narration.wav`) is reused when production is retried. Delete `edit_plan.json`
+  to request a new plan.
+- **Transcript cap** — at most 60,000 transcript characters are sent to the
+  semantic provider (`VIRALTR_SEMANTIC_MAX_TRANSCRIPT_CHARS`).
+
 For the current Windows Studio PC, `Run-ViralTR-Auto.ps1` performs a fast-forward
 Git update and runs the worker while appending logs to
-`data/logs/viraltr-auto.log`.
+`data/logs/viraltr-auto.log`. Native command warnings on stderr are logged and do
+not stop the run; success is decided by exit codes.
 
-`Setup-ViralTR-Daily.ps1` registers a Windows Scheduled Task for **08:00**.
-Daily Scout runs at 07:23 Europe/Istanbul, so this gives the cloud scan time to
-finish. The task uses `StartWhenAvailable`, allowing a missed run to start after
-the PC becomes available.
+`Setup-ViralTR-Daily.ps1` registers a Windows Scheduled Task for **16:30**.
+Daily Scout is scheduled for 07:23 Europe/Istanbul, but GitHub delays scheduled
+runs (recently finishing between about 12:00 and 15:40), so 16:30 picks up the
+same day's artifact. The task uses `StartWhenAvailable`, allowing a missed run to
+start after the PC becomes available.
 
 The unattended worker **does not upload or publish to YouTube**. It stops at a
 local review draft.
