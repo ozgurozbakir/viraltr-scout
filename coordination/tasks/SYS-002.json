@@ -1,0 +1,110 @@
+{
+  "id": "SYS-002",
+  "title": "Nova–Atlas–Vega ortak erişim doğrulaması",
+  "owner": "Atlas",
+  "contributors": [
+    "Vega",
+    "Nova"
+  ],
+  "status": "IN_PROGRESS",
+  "created_at": "2026-11-07T19:50:16+03:00",
+  "updated_at": "2026-11-07T20:54:00+03:00",
+  "phase": "AWAITING_VEGA_REVIEW_AND_PUBLICATION_APPROVAL",
+  "acceptance_criteria": [
+    "SYS-001 REVIEW_REQUIRED kalır; mevcut Vega raporu korunur.",
+    "Yalnızca izin listesindeki küçük metin dosyaları paylaşım için hazırlanır; GitHub yazımı öncesinde Özgür onayı gerekir.",
+    "Nova kendi oturumundaki bağlantıdan yayımlanan commit'e sabitlenmiş görev ve raporu okur; ref, görev ID'si, read_challenge, STATUS özeti ve rapordaki kontrol cümlesini döndürür.",
+    "Atlas/Vega okuması veya kullanıcı tarafından yapıştırılan dosya içeriğinin tekrarı Nova erişimi sayılmaz. Kaynak ve oturum kanıtı kaydedilir; yetersiz kanıt doğrulanmadı olarak kalır.",
+    "Okuma doğrulandıktan sonra ayrı yazma/geri okuma testi planlanır; mevcut görev ve rapor Nova adına güncellenmez.",
+    "Sonuç coordination/reports/SYS-002.md dosyasına kaydedilir; video, servis kurulumu, workflow değişikliği yok.",
+    "Vega da kendi Claude Code oturumunun yetkili GitHub bağlantısından aynı commit içindeki görev/raporu okuyup vega_read_challenge ve kaynak kanıtını döndürmeli. SYS-001 yerel erişimi GitHub testi sayılmaz. İki tarafın okuma ve yazma sonuçları ayrı tutulur.",
+    "Okuma aşaması: dal yayımı, Vega bağımsız dosya/yayın kontrolü, Nova aynı commit üzerinden altı dosya ve kontrol değerleri, Atlas/Vega sonuç karşılaştırması. Okuma başarılı olsa da DONE/APPROVED otomatik yapılmaz; son karar Özgüründür. Yazma/geri okuma ayrı onaylı aşamadır.",
+    "Yayımdan önce Vega bağımsız kontrolünü PASS/BLOCKED/REVISION_REQUIRED olarak kaydetmeli. Atlas aynı dosyaları inceleme süresince dondurur; değişiklik olursa yeniden inceleme gerekir. Vega başka asistanla temsil edilmez."
+  ],
+  "publication": {
+    "repository": "ozgurozbakir/viraltr-scout",
+    "private": true,
+    "proposed_branch": "coordination/sys-002",
+    "base_commit": "2b767c0e4e738190c56551076fbcce7642a61714",
+    "approval": "PENDING",
+    "published_commit": null,
+    "allowlist": [
+      "AGENTS.md",
+      "coordination/README.md",
+      "coordination/STATUS.md",
+      "coordination/reports/README.md",
+      "coordination/tasks/SYS-002.json",
+      "coordination/reports/SYS-002.md"
+    ],
+    "base_tree": "1e9ce132550c6e0f424c5b438967c0107cadd8c5",
+    "method": "Onay sonrası GitHub API: base tree üzerine yalnızca altı metin dosyası; tek parent commit; yalnızca yeni hedef dal. Main/PR/force push yok.",
+    "branch_status": "NOT_CREATED"
+  },
+  "read_challenge": "SYS002-7f21c8d9e463",
+  "nova_read": {
+    "status": "NOT_TESTED",
+    "session_evidence": null,
+    "commit": null,
+    "result_received_at": null,
+    "scope": "Aynı yayımlanmış commit içindeki altı koordinasyon dosyası"
+  },
+  "nova_write": {
+    "status": "NOT_TESTED",
+    "prerequisite": "Nova bağımsız okuması doğrulanmalı; ayrı test kapsamı ve yazma onayı alınmalı.",
+    "proposed_branch": "coordination/sys-002-nova-write",
+    "path": "coordination/reports/SYS-002-nova-ack.json"
+  },
+  "history": [
+    {
+      "date": "2026-11-07T19:50:16+03:00",
+      "actor": "Atlas",
+      "event": "Görev oluşturuldu; GitHub salt okunur erişimi ve workflow tetikleri incelendi. Yayım onayı ve Nova'nın kendi oturumundan bağımsız sonuç bekleniyor."
+    },
+    {
+      "date": "2026-11-07T19:52:40+03:00",
+      "actor": "Atlas",
+      "event": "İzin listesi, JSON, boyut ve hassas veri kontrolleri tamamlandı; SYS-001, Vega raporu ve Daily Scout hash değerleri değişmedi. Nova sonucu yok; dış yazım onayı bekleniyor."
+    },
+    {
+      "date": "2026-11-07T19:55:23+03:00",
+      "actor": "Atlas",
+      "event": "Özgür Vega GitHub erişiminin de doğrulanmasını istedi. Yerel erişimden ayrı Vega okuma/yazma alanları ve kontrol değeri eklendi. Yayım onayı hâlâ bekleniyor."
+    },
+    {
+      "date": "2026-11-07T20:26:36+03:00",
+      "actor": "Atlas",
+      "event": "Son talimat uyarınca altı dosya, görev protokolü ve uzak main/ref/workflow kontrolleri yapıldı. Nova genel depo okuması kullanıcı bildirimi olarak ayrı kaydedildi. Koordinasyon/yazma sonuçları değiştirilmedi; yayım onayı bekleniyor."
+    },
+    {
+      "date": "2026-11-07T20:54:00+03:00",
+      "actor": "Atlas",
+      "event": "Yeni ortak görev uyarınca yayım öncesi bağımsız Vega kontrolü zorunlu kapı yapıldı. Okuma aşaması ayrı tanımlandı; yayım onayı verilmedi. İncelenecek altı dosya hazırlık sonrası dondurulacak."
+    }
+  ],
+  "vega_read_challenge": "SYS002-VEGA-4d92a176c805",
+  "vega_read": {
+    "status": "NOT_TESTED",
+    "session_evidence": null,
+    "commit": null,
+    "result_received_at": null
+  },
+  "vega_write": {
+    "status": "NOT_TESTED",
+    "prerequisite": "Vega bağımsız GitHub okuması doğrulanmalı; ayrı test kapsamı ve yazma onayı alınmalı."
+  },
+  "priority": "CRITICAL",
+  "nova_repository_read": {
+    "status": "REPORTED_PASS",
+    "reported_by": "Özgür",
+    "source": "Bu sohbetteki SYS-002 Nova erişimini tamamlama talimatı",
+    "scope": "Nova kendi ChatGPT GitHub bağlantısından main README ve commit bilgisini okudu.",
+    "raw_session_evidence": null
+  },
+  "vega_review": {
+    "status": "PENDING",
+    "reviewer": "Vega (Claude Code)",
+    "report_path": "coordination/reports/SYS-002-vega-review.md",
+    "required_before_publication": true,
+    "verdict": null
+  }
+}
