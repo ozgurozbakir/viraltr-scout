@@ -408,6 +408,8 @@ def test_master_audio_chain_limits_after_loudnorm_with_oversampling():
     assert chain.index("loudnorm=")<chain.index("alimiter=")
     assert "aresample=192000,alimiter=" in chain and ",aresample=48000," in chain
     assert "level=disabled" in chain and chain.endswith("apad,atrim=0:32")
+    # GOAL-013: band-limited before the limiter so AAC's own low-pass cannot re-create overshoot.
+    assert chain.index("loudnorm=")<chain.index("lowpass=f=15000")<chain.index("alimiter=")
     assert LIMITER_DBFS<TRUE_PEAK_CEILING_DBTP<=-1.0
 
 
