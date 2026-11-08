@@ -24,7 +24,9 @@ LIMITER_DBFS = -3.0
 
 def master_audio_chain(*, lra: int, duration: float) -> str:
     limit = round(10 ** (LIMITER_DBFS / 20), 4)
-    return (f"loudnorm=I=-16:TP=-1.5:LRA={lra},aresample=192000,"
+    # GOAL-013: band-limit before the limiter. AAC-LC at 128 kb/s low-passes internally; removing that band after
+    # the limiter re-created +3 dB overshoot on the SSML voice mix (Mert v4.3 draft: limiter out -3.0, AAC +0.2 dBTP).
+    return (f"loudnorm=I=-16:TP=-1.5:LRA={lra},lowpass=f=15000:poles=2,aresample=192000,"
             f"alimiter=limit={limit}:attack=1:release=50:level=disabled,aresample=48000,"
             f"apad,atrim=0:{duration}")
 
@@ -250,12 +252,15 @@ def check_storyboard(content: dict, starts: tuple, duration: int, name: str):
 
 def render_original(goal: dict, content: dict, *, managed_root: Path, output: Path,
                     ffmpeg: Path, ffprobe: Path, run_name: str, budget=Budget(), speech_shell: Path | None = None,
-                    layout: str = "v2"):
+                    layout: str = "v2", voice_style: str | None = None):
+    """voice_style "A" (GOAL-013): same local Tolga voice via SSML: faster tempo, real pauses, louder goal call."""
     from PIL import Image, ImageDraw, ImageFont
     from .studio import export_edit_plan
     if layout not in ("v2", "v3", "v4"):
         raise GoalError("Unknown layout")
     production_gate(goal, "original_graphics")
+    if voice_style not in (None, "A") or (voice_style and layout not in ("v3", "v4")):
+        raise GoalError("voice_style 'A' is available for v3/v4 per-beat narration only")
     spec = None
     if layout == "v3":
         check_v3_storyboard(content)
@@ -285,7 +290,11 @@ def render_original(goal: dict, content: dict, *, managed_root: Path, output: Pa
             for i, beat in enumerate(content["storyboard"]):
                 sub = folder / f"beat{i:02d}"
                 sub.mkdir()
-                beat_wav, seconds = synthesize_windows(beat["narration"], sub, speech_shell)
+                if voice_style == "A":
+                    from .voice import synthesize_ssml
+                    beat_wav, seconds = synthesize_ssml(beat["narration"], sub, speech_shell)
+                else:
+                    beat_wav, seconds = synthesize_windows(beat["narration"], sub, speech_shell)
                 slot = beat["end"] - beat["start"]
                 if seconds > slot - 0.1:
                     raise GoalError(f"Beat {i+1} narration {seconds:.1f}s exceeds its {slot}s slot; retained for review")
@@ -543,7 +552,8 @@ def render_original(goal: dict, content: dict, *, managed_root: Path, output: Pa
         # No overwrite; source kept pending user-approved cleanup.
         import os
         os.link(local, output)  # Same-volume link: no second MP4 allocation, no overwrite.
-        report.update(output=str(output),working_folder=str(folder),voice="Microsoft Tolga / tr-TR",
+        report.update(output=str(output),working_folder=str(folder),
+                      voice="Microsoft Tolga / tr-TR" + (" (SSML Aşama A)" if voice_style == "A" else ""),
                       narration_seconds=speech_seconds,external_media_used=False,route="original_graphics",layout=layout)
         (folder/"qc.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
         return report
