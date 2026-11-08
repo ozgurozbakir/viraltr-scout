@@ -15,6 +15,20 @@ from .model import GoalError, production_gate
 from .storage import Budget, reserve
 
 
+# Audio mastering for v3/v4/cards (GOAL-012, Nova decision): one-pass loudnorm can overshoot (Mert v4/v4.1
+# measured +0.8 dBTP). A 4x-oversampled brick-wall limiter after loudnorm keeps true peak under the
+# -1.0 dBTP ceiling with margin for AAC encoding; auto-level is off so loudness is not pushed back up.
+TRUE_PEAK_CEILING_DBTP = -1.0
+LIMITER_DBFS = -3.0
+
+
+def master_audio_chain(*, lra: int, duration: float) -> str:
+    limit = round(10 ** (LIMITER_DBFS / 20), 4)
+    return (f"loudnorm=I=-16:TP=-1.5:LRA={lra},aresample=192000,"
+            f"alimiter=limit={limit}:attack=1:release=50:level=disabled,aresample=48000,"
+            f"apad,atrim=0:{duration}")
+
+
 def probe_output(path: Path, ffprobe: Path):
     completed = subprocess.run([str(ffprobe), "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)],
                                capture_output=True, text=True, check=True, timeout=60)
@@ -510,10 +524,10 @@ def render_original(goal: dict, content: dict, *, managed_root: Path, output: Pa
                        f"volume='{spec['crowd']}':eval=frame[crowd];")
                 filters=(video+slots+crowd+f"{joined}concat=n={len(beat_wavs)}:v=0:a=1,aresample=48000[speech];"
                          f"[speech][crowd]amix=inputs=2:duration=first:normalize=0,"
-                         f"loudnorm=I=-16:TP=-1.5:LRA=11,apad,atrim=0:{duration}[a]")
+                         f"{master_audio_chain(lra=11, duration=duration)}[a]")
             else:
                 filters=(video+slots+f"{joined}concat=n={len(beat_wavs)}:v=0:a=1,"
-                         f"loudnorm=I=-16:TP=-1.5:LRA=9,apad,atrim=0:{duration}[a]")
+                         f"{master_audio_chain(lra=9, duration=duration)}[a]")
         else:
             audio_inputs=["-i",str(wav)]
             filters=video+f"[2:a]loudnorm=I=-16:TP=-1.5:LRA=9,apad,atrim=0:{duration}[a]"
@@ -652,7 +666,7 @@ def render_cards(goal: dict, content: dict, *, managed_root: Path, output: Path,
         filters = ("[0:v]fps=30,format=yuv420p[v];" + slots + crowd +
                    f"{joined}concat=n={len(beat_wavs)}:v=0:a=1,aresample=48000[speech];"
                    f"[speech][crowd]amix=inputs=2:duration=first:normalize=0,"
-                   f"loudnorm=I=-16:TP=-1.5:LRA=11,apad,atrim=0:{duration}[a]")
+                   f"{master_audio_chain(lra=11, duration=duration)}[a]")
         local = folder/"clip.mp4"
         subprocess.run([str(ffmpeg),"-hide_banner","-loglevel","error","-n","-threads","2","-filter_complex_threads","1",
                         "-f","concat","-safe","0","-i","scenes.txt",*audio_inputs,
