@@ -400,3 +400,39 @@ def test_goal_scout_does_not_depend_on_agent_coordination():
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
                 assert "coordination" not in (node.module or ""), source.name
+
+
+def test_master_audio_chain_limits_after_loudnorm_with_oversampling():
+    from viraltr_scout.goal_scout.render import LIMITER_DBFS, TRUE_PEAK_CEILING_DBTP, master_audio_chain
+    chain=master_audio_chain(lra=11,duration=32)
+    assert chain.index("loudnorm=")<chain.index("alimiter=")
+    assert "aresample=192000,alimiter=" in chain and ",aresample=48000," in chain
+    assert "level=disabled" in chain and chain.endswith("apad,atrim=0:32")
+    assert LIMITER_DBFS<TRUE_PEAK_CEILING_DBTP<=-1.0
+
+
+def _ffmpeg_binary():
+    import os, shutil
+    candidate=os.environ.get("VIRALTR_FFMPEG") or shutil.which("ffmpeg")
+    return candidate if candidate and Path(candidate).exists() else None
+
+
+# Inputs measured to make one-pass loudnorm overshoot after AAC (tone bursts: +0.3 dBTP without limiter),
+# plus pink-noise bursts like the synthetic crowd (AAC re-raises noise peaks).
+HOT_SOURCES=[r"aevalsrc=exprs='if(lt(mod(t\,1.5)\,0.05)\,0.95*sin(2*PI*1000*t)\,0.02*sin(2*PI*300*t))':s=48000:d=6",
+             r"anoisesrc=d=6:c=pink:r=48000:a=0.05:seed=3,volume='if(lt(mod(t\,2)\,0.08)\,25\,1)':eval=frame"]
+
+
+@pytest.mark.skipif(_ffmpeg_binary() is None, reason="ffmpeg not available")
+@pytest.mark.parametrize("source",HOT_SOURCES)
+def test_master_audio_chain_keeps_aac_true_peak_under_ceiling(tmp_path,source):
+    import re, subprocess
+    from viraltr_scout.goal_scout.render import TRUE_PEAK_CEILING_DBTP, master_audio_chain
+    ffmpeg=_ffmpeg_binary(); out=tmp_path/"loud.m4a"
+    subprocess.run([ffmpeg,"-hide_banner","-loglevel","error","-f","lavfi","-i",source,
+                    "-af",master_audio_chain(lra=11,duration=6),"-c:a","aac","-b:a","128k","-ar","48000",str(out)],
+                   check=True,capture_output=True,timeout=120)
+    log=subprocess.run([ffmpeg,"-hide_banner","-nostats","-i",str(out),"-af","ebur128=peak=true","-f","null","-"],
+                       capture_output=True,text=True,timeout=120).stderr
+    peak=float(re.findall(r"Peak:\s+(-?[\d.]+|-inf) dBFS",log.split("True peak:")[-1])[0])
+    assert peak<=TRUE_PEAK_CEILING_DBTP
