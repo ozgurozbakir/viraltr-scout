@@ -70,10 +70,15 @@ def archive_records(target: Path, records):
     return create_jsonl_gz(target, records)
 
 
-def register_licensed_asset(store, goal_id, path: Path, source_url: str, *, territory="TR"):
+def register_licensed_asset(store, goal_id, path: Path, source_url: str, *, footage_record, territory="TR"):
+    from .footage import require_reusable_footage
     from .model import url
-    production_gate(store.get(goal_id), "licensed_footage", territory=territory)
+    goal = store.get(goal_id)
+    production_gate(goal, "licensed_footage", territory=territory)
     url(source_url)
+    require_reusable_footage(goal, footage_record, territory=territory)
+    if footage_record["video_url"] != source_url:
+        raise GoalError("Asset source URL must be the licensed footage record's URL")
     path = Path(path).resolve()
     if not path.is_file():
         raise GoalError("Asset missing")

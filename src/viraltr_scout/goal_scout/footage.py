@@ -96,6 +96,16 @@ def footage_eligibility(goal: dict, record: dict, *, territory: str = "TR") -> S
     return StudioEligibility(StudioRoute.BLOCKED, False, "Footage rejected or not eligible.")
 
 
+def require_reusable_footage(goal: dict, record: dict | None, *, territory: str = "TR") -> dict:
+    """Raise unless this exact footage record may be reused for this goal (both rights layers)."""
+    if record is None:
+        raise GoalError("licensed_footage needs a LICENSE_VERIFIED footage record for this goal")
+    eligibility = footage_eligibility(goal, record, territory=territory)
+    if not eligibility.can_download_for_reuse:
+        raise GoalError(f"Footage source not licensed for reuse ({eligibility.route.value}): {eligibility.reason}")
+    return record
+
+
 def load_footage_sources(text: str) -> list:
     data = json.loads(text)
     items = data.get("sources") if isinstance(data, dict) else None

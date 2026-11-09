@@ -27,7 +27,7 @@ def main(argv=None):
     q = sub.add_parser("restore"); q.add_argument("snapshot", type=Path); q.add_argument("destination", type=Path)
     q = sub.add_parser("archive"); q.add_argument("target", type=Path)
     q = sub.add_parser("storage"); q.add_argument("--root", type=Path, default=Path("data/goal_scout")); q.add_argument("--cache-mib", type=int, default=5120); q.add_argument("--temp-mib", type=int, default=2048)
-    q = sub.add_parser("plan"); q.add_argument("id"); q.add_argument("content", type=Path); q.add_argument("target", type=Path); q.add_argument("--route", choices=["original_graphics", "licensed_footage"], default="original_graphics")
+    q = sub.add_parser("plan"); q.add_argument("id"); q.add_argument("content", type=Path); q.add_argument("target", type=Path); q.add_argument("--route", choices=["original_graphics", "licensed_footage"], default="original_graphics"); q.add_argument("--footage-file", type=Path)
     args = p.parse_args(argv)
     try:
         if args.command == "storage":
@@ -49,7 +49,16 @@ def main(argv=None):
             elif args.command == "backup": result = store.snapshot(args.target)
             elif args.command == "archive": result = archive_records(args.target, store.list())
             elif args.command == "plan":
-                export_edit_plan(store.get(args.id), load_json(args.content.read_text(encoding="utf-8")), args.target, args.route)
+                record = None
+                if args.route == "licensed_footage":
+                    if not args.footage_file:
+                        raise GoalError("--footage-file is required for licensed_footage")
+                    from .footage import load_footage_sources
+                    eligible = [r for r in load_footage_sources(args.footage_file.read_text(encoding="utf-8"))
+                                if r["goal_id"] == args.id and r["production_eligibility"] == "PRODUCTION_ELIGIBLE"]
+                    record = eligible[0] if eligible else None
+                export_edit_plan(store.get(args.id), load_json(args.content.read_text(encoding="utf-8")), args.target, args.route,
+                                 footage_record=record)
                 result = {"plan": str(args.target), "auto_run": False}
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
