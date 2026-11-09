@@ -1,0 +1,17 @@
+# Goal Scout v1 — yerel kullanım
+
+Proje kökünde `.venv/Scripts/python.exe -m viraltr_scout.goal_scout --help`.
+
+`import research/goal_scout/normalized.json`, `list --verified`, `get ID`, `rank`, `update RECORD.json --expected-revision N`, `export PATH --format json|csv`, `backup NEW_PATH`, `restore SNAPSHOT NEW_DB`, `archive NEW.jsonl.gz`, `storage`, `plan ID CONTENT.json NEW_PLAN.json` komutları vardır. Dosya yolları komutun çalıştığı klasöre göredir. Import 8 MiB/1000 kayıt; her gol 64 KiB sınırında. CSV formül başlangıçları kaçışlanır. Arama veri üzerinde yapılır; SQL'e eklenmez. Yeni sürüm için `schema_version=1`; çalışma SQLite'ı `data/goal_scout/goals.sqlite3`, uygulama kimliği ve `user_version=1` taşır. İlgisiz SQLite veritabanı açılmaz. Şema geçişi v0→v1 yalnızca boş veritabanında, atomik işlemle yapılır. Sonraki geçiş henüz yoktur. SQLite backup API tutarlı anlık yedek alır; rollback yeni dosyaya restore eder, eski veri silinmez. Her güncelleme beklenen revizyonla korunur. Silme komutu yoktur.
+
+Kaynaklar URL/yayıncı/erişim zamanı/alan-değer kanıtlarını taşır. `verified` temel alanların aynı değerine en az iki farklı yayıncı ve alan adından kanıt ister. Bu kontrol araştırmacının girdiği kanıtları denetler; web sayfasının gerçeğe uygunluğunu veya yayıncı bağımsızlığını otomatik araştırmaz. İnsan incelemesi gerekir. Bilinmeyen tarih/dakika/skor null ve `unverified` olarak saklanır. Kaynak düzeltmeleri revizyonla güncellenir, yayımlanmadan önce inceleme yapılır.
+
+Puanlar 30/25/20/15/10 sınırlarında ve gerekçelidir. Görüntü incelenmediyse AV=null, total=null, known_points ve assessed_maximum gösterilir. Sıralama doğrulanmış adayların bilinen puanlarına dayanır; eksik puanı /100'e ölçeklemez. Editoryal puan hak izni değildir.
+
+`production_gate` doğrulanmış veri ister. Özgün grafik rotası üçüncü taraf görüntü izni varmış gibi işaretlenmez; temsili canlandırma etiketi zorunlu çıktıdır. Lisanslı görüntü rotası holder/evidence, Shorts platformu, ticari kapsam, bölge, süre, düzenleme, ses/yorumcu ve atıf alanlarını kontrol eder. Bu kayıtlar belge incelemesinin yerine geçmez. Otomatik indirme yoktur. Asset kayıt API'si izin kapısından sonra SHA/URL tekrarını engeller. Küçük önizlemeler özgün renderer'ın sahne PNG'leriyle desteklenir; üçüncü taraf videolar için proxy downloader yoktur.
+
+`plan` yalnızca mevcut Studio'nun EditPlan biçiminde durgun bir dosya üretir. Eski Studio veritabanına/çalıştırıcısına veya Daily workflow'a yazmaz. Gerçek Studio otomatik iş akışına bağlanma ayrı inceleme gerektirir.
+
+Disk önce ölçülür; `storage --cache-mib 5120 --temp-mib 2048` yapılandırılabilir rapor verir. Renderer aynı bütçeyi ve OS kilitli 64 MiB rezervasyonu kullanır; boş disk %20 altına düşmemelidir. Cache/temp ölçülür, geçici adaylar yalnızca dry-run raporlanır, otomatik silinmez. Bu kota yalnızca uyumlu Goal Scout yazarları içindir; diğer uygulamaları/dosya sistemini sınırlamaz. Kayıtlar JSONL.GZ manifestli arşive aktarılabilir; kaynaklar korunur. Veritabanı, medya, araç paketleri ve anahtarlar Git'e eklenmez.
+
+`render.render_original` ilk Mert Müldür storyboard'una özel şablondur: özgün saha/şematik noktalar/top animasyonu, Microsoft Tolga Türkçe yerel ses, CPU FFmpeg. Pillow yalnızca render için gerekir; mevcut Codex runtime'ında kullanılır, ikinci ortam veya model indirilmez. Genel gol şablon üreticisi henüz yoktur. Çıktı FFprobe ile 20–45 s, 1080x1920, H.264/yuv420p/AAC ve ≤64 MiB bakımından doğrulanır; insan ses/görüntü/editoryal incelemesi hâlâ gerekir. YouTube yükleme veya yayın komutu yoktur.

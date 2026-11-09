@@ -1,0 +1,351 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ViralTR Goal Scout v1",
+  "type": "object",
+  "required": [
+    "id",
+    "player",
+    "team",
+    "opponent",
+    "competition",
+    "season",
+    "description",
+    "historical_significance",
+    "updated_at",
+    "schema_version",
+    "revision",
+    "match_date",
+    "minute",
+    "categories",
+    "research_status",
+    "production_status",
+    "visual_suitability",
+    "score_before",
+    "score_after",
+    "final_score",
+    "scoring",
+    "rights",
+    "sources"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "player": {
+      "type": "string",
+      "minLength": 1
+    },
+    "team": {
+      "type": "string",
+      "minLength": 1
+    },
+    "opponent": {
+      "type": "string",
+      "minLength": 1
+    },
+    "competition": {
+      "type": "string",
+      "minLength": 1
+    },
+    "season": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "historical_significance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schema_version": {
+      "const": 1,
+      "type": "integer"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "match_date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "minute": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "categories": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "backheel",
+          "bicycle_kick",
+          "free_kick",
+          "header",
+          "historic",
+          "individual",
+          "late_goal",
+          "long_range",
+          "other",
+          "team_play",
+          "volley"
+        ]
+      }
+    },
+    "research_status": {
+      "enum": [
+        "unverified",
+        "verified"
+      ]
+    },
+    "production_status": {
+      "enum": [
+        "RESEARCH",
+        "DRAFT",
+        "REVIEW_REQUIRED"
+      ]
+    },
+    "visual_suitability": {
+      "enum": [
+        "unassessed",
+        "original_graphics",
+        "licensed_footage"
+      ]
+    },
+    "score_before": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9]{1,2}-[0-9]{1,2}$"
+    },
+    "score_after": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9]{1,2}-[0-9]{1,2}$"
+    },
+    "final_score": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9]{1,2}-[0-9]{1,2}$"
+    },
+    "scoring": {
+      "type": "object",
+      "required": [
+        "aesthetic",
+        "historical",
+        "hook",
+        "story",
+        "av",
+        "reasons"
+      ],
+      "properties": {
+        "aesthetic": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 30
+        },
+        "historical": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 25
+        },
+        "hook": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 20
+        },
+        "story": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 15
+        },
+        "av": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10
+        },
+        "reasons": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "rights": {
+      "type": "object",
+      "required": [
+        "status",
+        "holder",
+        "permission_evidence",
+        "scope"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "NOT_CHECKED",
+            "PERMISSION_GRANTED",
+            "PERMISSION_REQUESTED",
+            "REJECTED",
+            "REVIEW_REQUIRED",
+            "RIGHTS_HOLDER_IDENTIFIED"
+          ]
+        },
+        "holder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permission_evidence": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri"
+        },
+        "scope": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "required": [
+          "url",
+          "publisher",
+          "accessed_at",
+          "claims"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "publisher": {
+            "type": "string",
+            "minLength": 1
+          },
+          "accessed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "claims": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "player": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "team": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "opponent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "competition": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "match_date": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "minute": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "score_before": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "score_after": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "final_score": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "historical_significance": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$comment": "Runtime validator also enforces evidence corroboration, dates, score transitions, length and licensing semantics."
+}
