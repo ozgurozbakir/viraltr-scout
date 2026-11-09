@@ -40,6 +40,8 @@ class Settings:
     finalist_threshold: float
     peertube_instances: tuple[str, ...]
     dry_run: bool = False
+    # Re-send messages already SENT/UNCERTAIN today; only after a human checked the chat.
+    telegram_resend: bool = False
 
     @classmethod
     def from_env(cls, *, dry_run: bool = False) -> "Settings":
@@ -69,4 +71,5 @@ class Settings:
             finalist_threshold=_float_env("VIRALTR_FINALIST_THRESHOLD", 72.0),
             peertube_instances=instances,
             dry_run=dry_run,
+            telegram_resend=os.getenv("VIRALTR_TELEGRAM_RESEND", "").strip() == "1",
         )

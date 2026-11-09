@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -14,7 +15,7 @@ from .dedupe import dedupe_candidates
 from .evidence import capture_license_evidence
 from .license_gate import apply_license_gate
 from .models import GateDecision, Track, VideoCandidate
-from .notifications.telegram import TelegramNotifier, format_candidate
+from .notifications.telegram import DeliveryResult, DeliveryStatus, TelegramNotifier, format_candidate
 from .rights_gate import apply_rights_gate
 from .scoring import calculate_final_score, score_candidate_pre_youtube
 from .storage.sqlite import SQLiteStore
@@ -115,8 +116,10 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                         quota_exhausted = True
                         print(f"[youtube-quota] stopping analysis: {exc}")
                         break
-                    except httpx.HTTPError as exc:
-                        print(f"[youtube] {candidate.key}: {exc}")
+                    except (httpx.HTTPError, ValueError) as exc:
+                        # Type and status only: httpx messages carry the request URL, which holds key=.
+                        status = getattr(getattr(exc, "response", None), "status_code", None)
+                        print(f"[youtube] {candidate.key}: {type(exc).__name__}" + (f" HTTP {status}" if status else ""))
                         continue
 
                     youtube_search_calls += result.search_calls
@@ -210,57 +213,7 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                 "trend_failures": trend_failures,
             }
 
-            if (
-                settings.telegram_bot_token
-                and settings.telegram_chat_id
-                and not settings.dry_run
-            ):
-                notifier = TelegramNotifier(
-                    client,
-                    settings.telegram_bot_token,
-                    settings.telegram_chat_id,
-                )
-                await notifier.send_summary(
-                    collected=int(summary["collected"]),
-                    viral_pass=int(summary["viral_pass"]),
-                    youtube_analyzed=int(summary["youtube_analyzed"]),
-                    youtube_search_calls=int(summary["youtube_search_calls"]),
-                    quota_exhausted=bool(summary["quota_exhausted"]),
-                    notified=int(summary["notified"]),
-                    strong_candidates=int(summary["strong_candidates"]),
-                    finalists=int(summary["finalists"]),
-                    notify_threshold=settings.notify_threshold,
-                    strong_threshold=settings.strong_threshold,
-                    finalist_threshold=settings.finalist_threshold,
-                    studio_enqueued=int(summary["studio_enqueued"]),
-                    studio_queue_total=int(summary["studio_queue_total"]),
-                    asset_pass_or_review=int(summary["asset_pass_or_review"]),
-                    top_score=top_score,
-                    watchlist=watchlist,
-                    trend_counts=trend_counts,
-                    trend_failures=trend_failures,
-                    top_trends=trend_signals[:5],
-                )
-                for rank, candidate in enumerate(notified, 1):
-                    await notifier.send_candidate(
-                        candidate,
-                        rank,
-                        strong_threshold=settings.strong_threshold,
-                        finalist_threshold=settings.finalist_threshold,
-                    )
-            else:
-                if top_score is not None:
-                    print(f"[top-score] {top_score:.2f}")
-                for rank, candidate in enumerate(notified, 1):
-                    print(
-                        format_candidate(
-                            candidate,
-                            rank,
-                            strong_threshold=settings.strong_threshold,
-                            finalist_threshold=settings.finalist_threshold,
-                        )
-                    )
-
+            # Report the scan before any notification: a Telegram failure must not hide what was found.
             if trend_signals:
                 print(
                     "[trend-top-5]",
@@ -287,10 +240,142 @@ async def run(settings: Settings, *, skip_youtube: bool = False) -> dict[str, ob
                 ]
                 print("[top-5]", preview)
 
-            print("[summary]", summary)
+            print("[summary]", summary, flush=True)
+
+            if (
+                settings.telegram_bot_token
+                and settings.telegram_chat_id
+                and not settings.dry_run
+            ):
+                notifier = TelegramNotifier(
+                    client,
+                    settings.telegram_bot_token,
+                    settings.telegram_chat_id,
+                )
+                summary_kwargs = dict(
+                    collected=int(summary["collected"]),
+                    viral_pass=int(summary["viral_pass"]),
+                    youtube_analyzed=int(summary["youtube_analyzed"]),
+                    youtube_search_calls=int(summary["youtube_search_calls"]),
+                    quota_exhausted=bool(summary["quota_exhausted"]),
+                    notified=int(summary["notified"]),
+                    strong_candidates=int(summary["strong_candidates"]),
+                    finalists=int(summary["finalists"]),
+                    notify_threshold=settings.notify_threshold,
+                    strong_threshold=settings.strong_threshold,
+                    finalist_threshold=settings.finalist_threshold,
+                    studio_enqueued=int(summary["studio_enqueued"]),
+                    studio_queue_total=int(summary["studio_queue_total"]),
+                    asset_pass_or_review=int(summary["asset_pass_or_review"]),
+                    top_score=top_score,
+                    watchlist=watchlist,
+                    trend_counts=trend_counts,
+                    trend_failures=trend_failures,
+                    top_trends=trend_signals[:5],
+                )
+                summary["telegram"] = await deliver_notifications(
+                    notifier,
+                    store,
+                    summary_kwargs=summary_kwargs,
+                    notified=notified,
+                    strong_threshold=settings.strong_threshold,
+                    finalist_threshold=settings.finalist_threshold,
+                    resend=settings.telegram_resend,
+                )
+            else:
+                summary["telegram"] = {"status": "DISABLED", "messages": []}
+                if top_score is not None:
+                    print(f"[top-score] {top_score:.2f}")
+                for rank, candidate in enumerate(notified, 1):
+                    print(
+                        format_candidate(
+                            candidate,
+                            rank,
+                            strong_threshold=settings.strong_threshold,
+                            finalist_threshold=settings.finalist_threshold,
+                        )
+                    )
+
+            print("[telegram]", summary["telegram"], flush=True)
             return summary
         finally:
             store.close()
+
+
+def istanbul_day(now: datetime | None = None) -> str:
+    """Notification day in Turkey (permanent UTC+3 since 2016; no tz database needed on Windows)."""
+    now = now or datetime.now(timezone.utc)
+    return now.astimezone(timezone(timedelta(hours=3))).date().isoformat()
+
+
+async def deliver_notifications(
+    notifier: TelegramNotifier,
+    store: SQLiteStore,
+    *,
+    summary_kwargs: dict,
+    notified: list[VideoCandidate],
+    strong_threshold: float,
+    finalist_threshold: float,
+    resend: bool = False,
+    day: str | None = None,
+) -> dict[str, object]:
+    """Send the summary and candidate messages without ever raising into the scan.
+
+    Each outcome is stored per Istanbul day, so a same-day re-run skips messages that were SENT or
+    UNCERTAIN (possibly posted) instead of duplicating them; ``resend`` overrides that after a human
+    has checked the chat. After a fatal refusal or two consecutive undelivered messages the rest are
+    skipped, which bounds the run time while Telegram is down.
+    """
+    day = day or istanbul_day()
+    jobs: list[tuple[str, str, Callable[[], Awaitable[DeliveryResult]]]] = [
+        ("summary", "summary", lambda: notifier.send_summary(**summary_kwargs)),
+    ]
+    for rank, candidate in enumerate(notified, 1):
+        jobs.append((
+            "candidate",
+            candidate.key,
+            lambda candidate=candidate, rank=rank: notifier.send_candidate(
+                candidate,
+                rank,
+                strong_threshold=strong_threshold,
+                finalist_threshold=finalist_threshold,
+            ),
+        ))
+
+    messages: list[dict[str, object]] = []
+    misses = 0
+    stop_reason: str | None = None
+    for kind, key, send in jobs:
+        if stop_reason:
+            messages.append({"kind": kind, "key": key, "status": DeliveryStatus.SKIPPED.value, "error": stop_reason})
+            continue
+        previous = store.notification_status(day, kind, key)
+        if previous in (DeliveryStatus.SENT.value, DeliveryStatus.UNCERTAIN.value) and not resend:
+            messages.append({"kind": kind, "key": key, "status": DeliveryStatus.SKIPPED.value,
+                             "error": f"already {previous} today"})
+            continue
+        try:
+            result = await send()
+        except Exception as exc:  # a formatting or client bug must not abort the scan either
+            result = DeliveryResult(DeliveryStatus.FAILED, 1, f"{type(exc).__name__} (notifier error)")
+        store.record_notification(day, kind, key, status=result.status.value,
+                                  attempts=result.attempts, error=result.error)
+        messages.append({"kind": kind, "key": key, "status": result.status.value,
+                         "attempts": result.attempts, "error": result.error})
+        misses = 0 if result.status == DeliveryStatus.SENT else misses + 1
+        if result.fatal:
+            stop_reason = f"stopped after fatal {result.error}"
+        elif misses >= 2:
+            stop_reason = "stopped after 2 undelivered messages"
+
+    statuses = {str(m["status"]) for m in messages}
+    if DeliveryStatus.FAILED.value in statuses or (stop_reason and DeliveryStatus.SKIPPED.value in statuses):
+        overall = DeliveryStatus.FAILED.value
+    elif DeliveryStatus.UNCERTAIN.value in statuses:
+        overall = DeliveryStatus.UNCERTAIN.value
+    else:
+        overall = DeliveryStatus.SENT.value
+    return {"status": overall, "day": day, "messages": messages}
 
 
 async def _safe_collect(awaitable: Awaitable[list[VideoCandidate]]) -> list[VideoCandidate]:
