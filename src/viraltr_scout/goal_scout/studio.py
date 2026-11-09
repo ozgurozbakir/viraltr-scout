@@ -5,8 +5,11 @@ from ..studio.production_models import EditBeat, EditPlan, write_edit_plan
 from .model import GoalError, production_gate
 
 
-def export_edit_plan(goal, content, target: Path, route="original_graphics"):
+def export_edit_plan(goal, content, target: Path, route="original_graphics", *, footage_record=None):
     gate = production_gate(goal, route)
+    if route == "licensed_footage":
+        from .footage import require_reusable_footage
+        require_reusable_footage(goal, footage_record)
     if target.exists():
         raise FileExistsError(target)
     beats = content["storyboard"]

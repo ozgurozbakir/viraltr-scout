@@ -31,6 +31,19 @@ def goal():
     return g
 
 
+def licensed_record(goal_id, video_url, **overrides):
+    from viraltr_scout.goal_scout.footage import FIELDS, derive_eligibility
+    rec = {k: "UNKNOWN" for k in FIELDS}
+    rec.update(goal_id=goal_id, video_url=video_url, platform="Rights holder archive", publisher="Test rights owner",
+               is_official_source="YES", rights_holder="Test rights owner", license_type="Written licence",
+               commercial_reuse_allowed="YES", editing_allowed="YES", shorts_allowed="YES", audio_rights_status="CLEARED",
+               permission_evidence="https://example.net/permit", research_status="LICENSE_VERIFIED",
+               remix_status="NOT_APPLICABLE", shows_goal="YES", notes="Synthetic test record", checked_at="2026-11-09")
+    rec.update(overrides)
+    rec["production_eligibility"] = derive_eligibility(rec)
+    return rec
+
+
 def grant(g):
     g["rights"] = {"status":"PERMISSION_GRANTED", "holder":"Test rights owner", "permission_evidence":"https://example.net/permit",
                    "scope":{"platform":"YouTube/Shorts", "commercial":True, "territories":["TR"],
@@ -110,10 +123,14 @@ def test_permission_scope_failures(goal,field,value):
 def test_asset_permission_and_content_dedup(tmp_path,goal):
     s=GoalStore(tmp_path/"g.db"); s.put(goal)
     f=tmp_path/"local.txt"; f.write_bytes(b"synthetic asset")
-    with pytest.raises(GoalError): register_licensed_asset(s,goal["id"],f,"https://example.com/source")
+    rec=licensed_record(goal["id"],"https://example.com/source")
+    with pytest.raises(GoalError): register_licensed_asset(s,goal["id"],f,"https://example.com/source",footage_record=rec)
     updated=grant(s.get(goal["id"])); s.put(updated,expected_revision=0)
-    register_licensed_asset(s,goal["id"],f,"https://example.com/source")
-    with pytest.raises(GoalError,match="Duplicate"): register_licensed_asset(s,goal["id"],f,"https://example.com/other")
+    with pytest.raises(GoalError,match="LICENSE_VERIFIED"): register_licensed_asset(s,goal["id"],f,"https://example.com/source",footage_record=None)
+    with pytest.raises(GoalError,match="record's URL"): register_licensed_asset(s,goal["id"],f,"https://example.com/elsewhere",footage_record=rec)
+    register_licensed_asset(s,goal["id"],f,"https://example.com/source",footage_record=rec)
+    other=licensed_record(goal["id"],"https://example.com/other")
+    with pytest.raises(GoalError,match="Duplicate"): register_licensed_asset(s,goal["id"],f,"https://example.com/other",footage_record=other)
 
 
 def test_backup_restore_preserves_prior_revision_and_unrelated_db(tmp_path,goal):
@@ -168,6 +185,13 @@ def test_studio_handoff_roundtrip_never_executes(tmp_path,goal):
     with pytest.raises(FileExistsError): export_edit_plan(goal,content,target)
     with pytest.raises(GoalError): export_edit_plan(goal,content,tmp_path/"blocked.json",route="licensed_footage")
     assert not (tmp_path/"blocked.json").exists()
+    # Goal-level permission alone is not enough: the plan must name a licensed footage record.
+    granted=grant(copy.deepcopy(goal))
+    with pytest.raises(GoalError,match="LICENSE_VERIFIED"): export_edit_plan(granted,content,tmp_path/"no-record.json",route="licensed_footage")
+    remix_only=licensed_record(goal["id"],"https://example.com/source",research_status="PERMISSION_REQUIRED")
+    with pytest.raises(GoalError,match="not licensed"): export_edit_plan(granted,content,tmp_path/"perm.json",route="licensed_footage",footage_record=remix_only)
+    export_edit_plan(granted,content,tmp_path/"ok.json",route="licensed_footage",footage_record=licensed_record(goal["id"],"https://example.com/source"))
+    assert (tmp_path/"ok.json").exists() and not (tmp_path/"no-record.json").exists()
 
 
 @pytest.mark.parametrize("bad",['{"id":1,"id":2}','{"x":NaN}','{"x":Infinity}'])
