@@ -3,7 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from ..models import Source
+from ..license_gate import evaluate_license_text
+from ..models import GateDecision, Source
 
 
 class ReuseRoute(StrEnum):
@@ -28,10 +29,8 @@ class TrendSignal:
 
 
 def route_trend_signal(signal: TrendSignal) -> ReuseRoute:
-    license_text = f"{signal.license_name or ''} {signal.license_url or ''}".casefold()
-    if "creativecommons.org/publicdomain/zero/" in license_text or "cc0" in license_text:
-        return ReuseRoute.LICENSED_B
-    if "creativecommons.org/licenses/by/" in license_text or "cc by" in license_text:
+    # Same allow-list as the video licence gate: a "cc by" substring would also match BY-NC/SA/ND.
+    if evaluate_license_text(signal.license_name, signal.license_url).decision == GateDecision.PASS:
         return ReuseRoute.LICENSED_B
     if signal.creator:
         return ReuseRoute.PERMISSION_C
