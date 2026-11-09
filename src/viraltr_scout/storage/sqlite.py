@@ -67,6 +67,21 @@ CREATE TABLE IF NOT EXISTS studio_jobs (
 );
 """
 
+# One row per (Istanbul day, message kind, item): lets a same-day re-run skip messages that were
+# already posted or may have been posted, instead of sending them twice.
+_NOTIFICATION_LOG_SCHEMA = """
+CREATE TABLE IF NOT EXISTS notification_log (
+    day TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    status TEXT NOT NULL,
+    attempts INTEGER NOT NULL,
+    error TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (day, kind, item_key)
+);
+"""
+
 
 _STALE_MARKER = "Stale processing recovered"
 
@@ -79,10 +94,42 @@ class SQLiteStore:
         self.connection.execute(_CANDIDATE_SCHEMA)
         self.connection.execute(_TREND_SCHEMA)
         self.connection.execute(_STUDIO_JOB_SCHEMA)
+        self.connection.execute(_NOTIFICATION_LOG_SCHEMA)
         self.connection.commit()
 
     def close(self) -> None:
         self.connection.close()
+
+    def notification_status(self, day: str, kind: str, item_key: str) -> str | None:
+        row = self.connection.execute(
+            "SELECT status FROM notification_log WHERE day = ? AND kind = ? AND item_key = ?",
+            (day, kind, item_key),
+        ).fetchone()
+        return str(row[0]) if row else None
+
+    def record_notification(
+        self,
+        day: str,
+        kind: str,
+        item_key: str,
+        *,
+        status: str,
+        attempts: int,
+        error: str | None,
+    ) -> None:
+        self.connection.execute(
+            """
+            INSERT INTO notification_log (day, kind, item_key, status, attempts, error, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(day, kind, item_key) DO UPDATE SET
+                status = excluded.status,
+                attempts = notification_log.attempts + excluded.attempts,
+                error = excluded.error,
+                updated_at = excluded.updated_at
+            """,
+            (day, kind, item_key, status, attempts, error, datetime.now(timezone.utc).isoformat()),
+        )
+        self.connection.commit()
 
     def upsert(self, candidate: VideoCandidate) -> None:
         now = datetime.now(timezone.utc).isoformat()
