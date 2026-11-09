@@ -20,8 +20,6 @@ permissions:
 jobs:
   scout:
     runs-on: ubuntu-latest
-    # Normal runs take under a minute; a stuck source must not hold the concurrency group for 6 h.
-    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
 
@@ -30,13 +28,11 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      # Restore and save are separate steps so the database is kept even when a later step fails
-      # (the combined actions/cache post-step only saves after a fully successful job).
       - name: Restore scout database
-        uses: actions/cache/restore@v4
+        uses: actions/cache@v4
         with:
           path: data/viraltr.sqlite3
-          key: viraltr-db-${{ github.run_id }}-${{ github.run_attempt }}
+          key: viraltr-db-${{ github.run_id }}
           restore-keys: |
             viraltr-db-
 
@@ -44,24 +40,14 @@ jobs:
         run: python -m pip install -e .
 
       - name: Run ViralTR Scout
-        id: scout
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           VIRALTR_DB_PATH: data/viraltr.sqlite3
-          PYTHONUNBUFFERED: "1"
         run: viraltr-scout
 
-      - name: Save scout database
-        if: ${{ !cancelled() && hashFiles('data/viraltr.sqlite3') != '' }}
-        uses: actions/cache/save@v4
-        with:
-          path: data/viraltr.sqlite3
-          key: viraltr-db-${{ github.run_id }}-${{ github.run_attempt }}
-
       - name: Upload Studio queue
-        if: ${{ !cancelled() && hashFiles('data/studio-feed.json') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: studio-queue
