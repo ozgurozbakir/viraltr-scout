@@ -1,0 +1,19 @@
+{
+  "recorded_at": null,
+  "campaign_url": null,
+  "post_url": null,
+  "submitted_at": null,
+  "platform_views": null,
+  "accepted_billable_views": null,
+  "effective_cpm_usd": null,
+  "content_review_status": null,
+  "post_match_status": null,
+  "pending_usd": null,
+  "available_usd": null,
+  "whop_received_usd": null,
+  "bank_received_amount": null,
+  "bank_received_currency": null,
+  "fees_and_fx_evidence": null,
+  "redacted_transaction_evidence": null,
+  "notes": "UNKNOWN until observed; no guaranteed income. Keep snapshots outside git."
+}
